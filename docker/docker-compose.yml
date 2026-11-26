@@ -21,6 +21,10 @@ services:
       context: ./images/api-server
     restart: unless-stopped
     working_dir: /var/www/api-server
+    environment:
+      PHP_IDE_CONFIG: serverName=DockerMiniSpotyServer
+    ports:
+        - ":9003"
     depends_on:
       cm-database:
         condition: service_healthy
