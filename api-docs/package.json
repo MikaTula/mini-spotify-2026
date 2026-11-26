@@ -1,0 +1,15 @@
+{
+  "name": "mini-spotify-api-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@scalar/api-reference": "^1.43.5"
+  },
+  "devDependencies": {
+    "vite": "^7.2.4"
+  }
+}

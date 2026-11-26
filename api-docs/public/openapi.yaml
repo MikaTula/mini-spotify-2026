@@ -1,0 +1,232 @@
+openapi: 3.0.3
+info:
+  title: mini-spotify
+  version: 0.1.0
+servers:
+  - url: /
+paths:
+  /api/albums/all:
+    get:
+      operationId: getAlbums
+      summary: Все альбомы
+      responses:
+        '200':
+          description: Альбомы из файла
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: '#/components/schemas/Album'
+              example:
+                "1":
+                  id: 2
+                  name: We Belong To Nobody
+                  artistId: 1
+                  year: 1970
+                "2":
+                  id: 3
+                  name: test album MK1
+                  artistId: 1
+                  year: 2222
+                "3":
+                  id: 4
+                  name: Test Album
+                  artistId: 12
+                  year: 1996
+  /api/albums:
+    get:
+      operationId: getAlbum
+      summary: Альбом по id
+      parameters:
+        - $ref: '#/components/parameters/AlbumId'
+      responses:
+        '200':
+          description: Альбом
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Album'
+              example:
+                id: 2
+                name: We Belong To Nobody
+                artistId: 1
+                year: 1970
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              examples:
+                required:
+                  summary: Нет id
+                  value:
+                    id: Field is required
+                notInt:
+                  summary: id не целое
+                  value:
+                    id: Field must be int
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: postAlbum
+      summary: Новый альбом
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [artistId, year, name]
+              properties:
+                artistId:
+                  type: string
+                year:
+                  type: integer
+                name:
+                  type: string
+                  maxLength: 20
+      responses:
+        '201':
+          description: Созданный альбом. id назначает сервер
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Album'
+              example:
+                id: 5
+                name: Example
+                artistId: 1
+                year: 1990
+        '400':
+          description: Ошибка валидации. Возвращается первое несработавшее правило
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              examples:
+                required:
+                  summary: Нет artistId
+                  value:
+                    artistId: Field is required
+                year:
+                  summary: year не целое
+                  value:
+                    year: Field must be int
+                name:
+                  summary: Имя длиннее 20 символов
+                  value:
+                    name: Field length must be no more than 20
+    put:
+      operationId: putAlbum
+      summary: Обновление альбома
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                artistId:
+                  type: string
+                year:
+                  type: integer
+                name:
+                  type: string
+                  maxLength: 20
+      responses:
+        '200':
+          description: Обновлённый альбом. Пустые поля не затирают записанные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Album'
+              example:
+                id: 5
+                name: Example two
+                artistId: 1
+                year: 1990
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: deleteAlbum
+      summary: Удаление альбома
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '204':
+          description: Альбом удалён
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  parameters:
+    AlbumId:
+      name: id
+      in: query
+      required: true
+      schema:
+        type: integer
+  responses:
+    NotFound:
+      description: Альбом не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorMessage'
+          example:
+            message: No such album
+  schemas:
+    Album:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        artistId:
+          type: integer
+        year:
+          type: integer
+      example:
+        id: 2
+        name: We Belong To Nobody
+        artistId: 1
+        year: 1970
+    FieldErrors:
+      type: object
+      additionalProperties:
+        type: string
+    ErrorMessage:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string

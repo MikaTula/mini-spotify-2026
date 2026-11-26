@@ -1,0 +1,88 @@
+<?php
+
+    use App\Api\Models\AlbumModel;
+    use App\DataAccess\AlbumsRepository;
+    use PHPUnit\Framework\TestCase;
+
+    require_once(__DIR__ . '/../vendor/autoload.php');
+
+    class AlbumsRepositoryTest extends TestCase
+    {
+        private string $file;
+
+        private array $albums = [
+            ['id' => 1, 'name' => 'A', 'artistId' => 1, 'year' => 2001],
+            ['id' => 2, 'name' => 'B', 'artistId' => 1, 'year' => 2002],
+        ];
+
+        protected function setUp(): void
+        {
+            $this->file = tempnam(sys_get_temp_dir(), 'albums');
+            file_put_contents($this->file, json_encode($this->albums));
+        }
+
+        protected function tearDown(): void
+        {
+            foreach (glob($this->file . '.*') ?: [] as $backup) {
+                unlink($backup);
+            }
+            unlink($this->file);
+        }
+
+        public function test_reads_albums_from_the_given_file()
+        {
+            $repo = new AlbumsRepository($this->file);
+
+            $this->assertEquals($this->albums, $repo->getAll());
+            $this->assertEquals($this->albums[1], $repo->getById(2));
+            $this->assertNull($repo->getById(10));
+        }
+
+        public function test_post_appends_next_id_to_the_same_file()
+        {
+            $repo = new AlbumsRepository($this->file);
+            $model = new AlbumModel();
+            $model->name = 'New';
+            $model->artistId = 5;
+            $model->year = 1999;
+
+            $created = $repo->post($model);
+
+            $this->assertEquals([
+                'id' => 3, 'name' => 'New', 'artistId' => 5, 'year' => 1999,
+            ], $created);
+            $this->assertEquals($created, (new AlbumsRepository($this->file))->getById(3));
+            $this->assertCount(1, glob($this->file . '.*') ?: []);
+        }
+
+        public function test_put_skips_null_fields_and_missing_id()
+        {
+            $repo = new AlbumsRepository($this->file);
+            $model = new AlbumModel();
+            $model->id = 1;
+            $model->name = 'Renamed';
+
+            $updated = $repo->put($model);
+
+            $this->assertEquals('Renamed', $updated['name']);
+            $this->assertEquals(1, $updated['artistId']);
+            $this->assertEquals(2001, $updated['year']);
+            $this->assertEquals($updated, (new AlbumsRepository($this->file))->getById(1));
+
+            $missing = new AlbumModel();
+            $missing->id = 9;
+            $missing->name = 'Nope';
+            $this->assertNull($repo->put($missing));
+            $this->assertEquals('Renamed', $repo->getById(1)['name']);
+        }
+
+        public function test_removeById()
+        {
+            $repo = new AlbumsRepository($this->file);
+
+            $this->assertFalse($repo->removeById(9));
+            $this->assertTrue($repo->removeById(1));
+            $this->assertNull((new AlbumsRepository($this->file))->getById(1));
+            $this->assertEquals($this->albums[1], (new AlbumsRepository($this->file))->getById(2));
+        }
+    }

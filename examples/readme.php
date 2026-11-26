@@ -22,16 +22,16 @@
     <h2>Состав</h2>
     <table>
         <tr><th>Сервис</th><th>Контейнер</th><th>Образ</th><th>Назначение</th></tr>
-        <tr><td><code>cm-gateway</code></td><td><code>cm-gateway</code></td><td>Nginx 1.30.7</td><td>Принимает HTTP и отдаёт PHP в FPM</td></tr>
-        <tr><td><code>cm-api-server</code></td><td><code>cm-api-server</code></td><td>PHP 8.5.13-FPM</td><td>Код из <code>api-server</code></td></tr>
-        <tr><td><code>cm-database</code></td><td><code>cm-database</code></td><td>MySQL 9.7.4</td><td>База <code>cm_api_server</code></td></tr>
-        <tr><td><code>cm-redis</code></td><td><code>cm-redis</code></td><td>Redis 8.10.3</td><td>Кэш и очереди</td></tr>
-        <tr><td><code>cm-phpmyadmin</code></td><td>—</td><td>phpMyAdmin 5.2.3</td><td>Веб-интерфейс MySQL</td></tr>
-        <tr><td><code>cm-redis-commander</code></td><td>—</td><td>Redis Commander 0.9.1</td><td>Веб-интерфейс Redis, образ с GHCR</td></tr>
-        <tr><td><code>cm-mailpit</code></td><td><code>cm-mailpit</code></td><td>Mailpit 1.34.0</td><td>Перехватывает исходящую почту</td></tr>
-        <tr><td><code>cm-clear-log</code></td><td><code>cm-clear-log</code></td><td>Alpine 3.22</td><td>При каждом запуске стека удаляет файлы логов</td></tr>
+        <tr><td><code>cm-gateway</code></td><td><code>mini-spotify-cm-gateway-1</code></td><td>Nginx 1.30.7</td><td>Принимает HTTP и отдаёт PHP в FPM</td></tr>
+        <tr><td><code>cm-api-server</code></td><td><code>mini-spotify-cm-api-server-1</code></td><td>PHP 8.5.13-FPM</td><td>Код из <code>api-server</code></td></tr>
+        <tr><td><code>cm-database</code></td><td><code>mini-spotify-cm-database-1</code></td><td>MySQL 9.7.4</td><td>База <code>cm_api_server</code></td></tr>
+        <tr><td><code>cm-redis</code></td><td><code>mini-spotify-cm-redis-1</code></td><td>Redis 8.10.3</td><td>Кэш и очереди</td></tr>
+        <tr><td><code>cm-phpmyadmin</code></td><td><code>mini-spotify-cm-phpmyadmin-1</code></td><td>phpMyAdmin 5.2.3</td><td>Веб-интерфейс MySQL</td></tr>
+        <tr><td><code>cm-redis-commander</code></td><td><code>mini-spotify-cm-redis-commander-1</code></td><td>Redis Commander 0.9.1</td><td>Веб-интерфейс Redis, образ с GHCR</td></tr>
+        <tr><td><code>cm-mailpit</code></td><td><code>mini-spotify-cm-mailpit-1</code></td><td>Mailpit 1.34.0</td><td>Перехватывает исходящую почту</td></tr>
+        <tr><td><code>cm-clear-log</code></td><td><code>mini-spotify-cm-clear-log-1</code></td><td>Alpine 3.22</td><td>При каждом запуске стека удаляет файлы логов</td></tr>
     </table>
-    <p>Сервисы одной сети <code>cm-network</code> видят друг друга по имени: <code>cm-api-server</code>, <code>cm-database</code>, <code>cm-redis</code>, <code>cm-mailpit</code>.</p>
+    <p>Проект Compose называется <code>mini-spotify</code>. Сеть Docker — <code>mini-spotify_cm-network</code>. Внутри неё сервисы видят друг друга по имени сервиса: <code>cm-api-server</code>, <code>cm-database</code>, <code>cm-redis</code>, <code>cm-mailpit</code>.</p>
     <p>В образ PHP установлены Composer 2.9, расширения <code>gd</code>, <code>mysqli</code>, <code>pdo_mysql</code>, <code>redis</code>, <code>zip</code> и Xdebug. <code>openssl</code>, <code>curl</code>, <code>mbstring</code> и <code>fileinfo</code> уже есть в официальном образе. OPcache выключен, чтобы правки PHP-файлов были видны сразу.</p>
     <p><code>cm-api-server</code> и phpMyAdmin стартуют после того, как MySQL ответит на <code>mysqladmin ping</code>.</p>
 
@@ -55,6 +55,9 @@
         <tr><td>Сайт</td><td><a href="http://hello-docker.loc/">http://hello-docker.loc/</a></td></tr>
         <tr><td>Клиент</td><td><a href="http://hello-docker.loc/app/">http://hello-docker.loc/app/</a></td></tr>
         <tr><td>Примеры</td><td><a href="http://hello-docker.loc/examples/">http://hello-docker.loc/examples/</a></td></tr>
+        <tr><td>Эта справка</td><td><a href="http://hello-docker.loc/examples/readme.php">http://hello-docker.loc/examples/readme.php</a></td></tr>
+        <tr><td>Документация API</td><td><a href="http://hello-docker.loc/docs/">http://hello-docker.loc/docs/</a></td></tr>
+        <tr><td>Список альбомов</td><td><a href="http://hello-docker.loc/api/albums/all">http://hello-docker.loc/api/albums/all</a></td></tr>
         <tr><td>phpMyAdmin</td><td><a href="http://hello-docker.loc:8081/" target="_blank" rel="noopener">http://hello-docker.loc:8081/</a></td></tr>
         <tr><td>Redis Commander</td><td><a href="http://hello-docker.loc:8082/" target="_blank" rel="noopener">http://hello-docker.loc:8082/</a></td></tr>
         <tr><td>Mailpit</td><td><a href="http://hello-docker.loc:8025/" target="_blank" rel="noopener">http://hello-docker.loc:8025/</a></td></tr>
@@ -73,10 +76,11 @@
         <tr><td><code>api-server</code></td><td><code>/var/www/api-server</code> в Nginx и PHP</td></tr>
         <tr><td><code>api-client</code></td><td><code>/var/www/api-client</code> в Nginx</td></tr>
         <tr><td><code>examples</code></td><td><code>/var/www/examples</code> в Nginx и PHP</td></tr>
+        <tr><td><code>api-docs/dist</code></td><td><code>/var/www/api-docs</code> в Nginx</td></tr>
         <tr><td><code>logs/nginx</code></td><td>журналы Nginx</td></tr>
         <tr><td><code>logs/api-server</code></td><td>журнал PHP <code>error.log</code></td></tr>
-        <tr><td>volume <code>db-mysql</code></td><td>данные MySQL</td></tr>
-        <tr><td>volume <code>redis</code></td><td>данные Redis</td></tr>
+        <tr><td>volume <code>mini-spotify_db-mysql</code></td><td>данные MySQL</td></tr>
+        <tr><td>volume <code>mini-spotify_redis</code></td><td>данные Redis</td></tr>
     </table>
     <p>Конфиг виртуального хоста: <code>docker/images/nginx/hosts/hello-docker.loc.conf</code>. Он смонтирован в контейнер, после правки достаточно перезапустить шлюз:</p>
     <pre>docker compose restart cm-gateway</pre>
@@ -86,10 +90,53 @@
     <h2>Xdebug</h2>
     <p>Xdebug включён в режиме <code>debug</code> и стартует по триггеру, а не на каждый запрос. IDE слушает порт <code>9003</code>. В браузере нужен параметр или расширение, которое отправляет cookie <code>XDEBUG_TRIGGER</code>. Адрес IDE из контейнера — <code>host.docker.internal</code>.</p>
 
+    <h2>Установка</h2>
+    <p>Нужны Docker, Docker Compose v2 и Node.js 22.</p>
+    <p>Стек, из каталога <code>docker</code>:</p>
+    <pre>docker compose up -d --build</pre>
+    <p>Зависимости PHP, после сборки образа, из каталога <code>docker</code>:</p>
+    <pre>docker compose exec cm-api-server composer install</pre>
+    <p>Справочник API. Каталог <code>api-docs/dist</code> в git не входит. Из каталога <code>api-docs</code>:</p>
+    <pre>npm ci
+npm run build</pre>
+    <p>Nginx отдаёт результат как <a href="http://hello-docker.loc/docs/">http://hello-docker.loc/docs/</a>. Если шлюз уже работал до появления этого каталога, из <code>docker</code> один раз выполните <code>docker compose up -d cm-gateway</code>.</p>
+
     <h2>Composer</h2>
-    <p>Зависимости описаны в <code>api-server/composer.json</code> (PHP 8.5, <code>chrome-php/chrome</code> 1.16, Guzzle 7). Composer стоит в контейнере API. Каталог <code>api-server</code> смонтирован как рабочий, поэтому lock обновляется так:</p>
-    <pre>docker compose exec cm-api-server composer update</pre>
-    <p><code>composer.lock</code> должен совпадать с <code>composer.json</code>. Сейчас lock ещё от старых пакетов: его стоит пересобрать этой командой после первой сборки образа.</p>
+    <p>Зависимости описаны в <code>api-server/composer.json</code> (PHP 8.5, <code>netresearch/jsonmapper</code> 4, PHPUnit 11, <code>chrome-php/chrome</code> 1.16, Guzzle 7). <code>composer.lock</code> с этим файлом совпадает. Composer стоит в контейнере API, каталог <code>api-server</code> смонтирован как рабочий.</p>
+
+    <h2>PHP CS Fixer</h2>
+    <p>Стиль PHP в каталоге <code>api-server</code> задаёт <code>friendsofphp/php-cs-fixer</code>. Правила <code>@PER-CS</code> лежат в <code>api-server/.php-cs-fixer.dist.php</code>. Тело файла сдвинуто на 4 пробела: строка <code>&lt;?php</code> остаётся у левого края, <code>declare</code> и остальной код начинаются с отступа. Пакет ставится вместе с остальными зависимостями. Из каталога <code>api-server</code>:</p>
+    <pre>composer format
+composer format:check</pre>
+    <p><code>format</code> переписывает файлы. <code>format:check</code> только проверяет и завершается с ошибкой, если стиль разъехался. Каталоги <code>examples</code> и <code>api-docs</code> эта проверка не смотрит.</p>
+    <p>PhpStorm и VS Code вызывают тот же бинарник и тот же конфиг.</p>
+
+    <h3>PhpStorm</h3>
+    <p><code>Ctrl+Alt+S</code> → PHP | Quality Tools. В блоке External formatter выберите PHP CS Fixer. Отдельного пункта Run PHP CS Fixer в Tools | Actions on Save нет: при сохранении инструмент вызывает галочка Reformat code.</p>
+    <p>На странице PHP | Quality Tools | PHP CS Fixer:</p>
+    <ul>
+        <li>Configuration — интерпретатор PHP 8.5, путь <code>api-server/vendor/bin/php-cs-fixer</code>. Если интерпретатор — контейнер, путь <code>/var/www/api-server/vendor/bin/php-cs-fixer</code>.</li>
+        <li>Ruleset — Custom, файл <code>api-server/.php-cs-fixer.dist.php</code>. Сам PhpStorm ищет конфиг в корне проекта и его не находит: файл лежит в <code>api-server</code>. Пока Ruleset не Custom, IDE берёт встроенный набор вроде PSR12, без сдвига на 4 пробела.</li>
+        <li>Run mode — On the fly подсвечивает замечания. Запись файла это не переписывает.</li>
+    </ul>
+    <p>Editor | Inspections | PHP | Quality Tools | PHP CS Fixer validation — включено. Исправление отмеченного места — <code>Alt+Enter</code>, пункт PHP CS Fixer: fix the whole file.</p>
+    <p>Tools | Actions on Save | Reformat code — включено. Это и есть запуск php-cs-fixer при сохранении.</p>
+    <p>Advanced Settings, блок PHP: галочка Run built-in formatter before external formatter снята. Если она включена, PhpStorm сначала применяет свой стиль и прижимает файл к левому краю, затем php-cs-fixer добавляет 4 пробела.</p>
+
+    <h3>VS Code</h3>
+    <p>Расширение <code>junstyle.php-cs-fixer</code>. В <code>settings.json</code> укажите бинарник из <code>vendor</code>. Phar, встроенный в расширение, для PHP 8.5 не подходит.</p>
+    <pre>{
+  "php-cs-fixer.executablePathWindows": "${workspaceFolder}/api-server/vendor/bin/php-cs-fixer.bat",
+  "php-cs-fixer.config": "${workspaceFolder}/api-server/.php-cs-fixer.dist.php",
+  "php-cs-fixer.rules": "",
+  "php-cs-fixer.onsave": true,
+  "[php]": {
+    "editor.defaultFormatter": "junstyle.php-cs-fixer"
+  }
+}</pre>
+    <p>Пустой <code>php-cs-fixer.rules</code> нужен, чтобы расширение читало <code>.php-cs-fixer.dist.php</code>. Со значением по умолчанию <code>@PSR12</code> оно передаёт <code>--rules</code> и конфиг проекта пропускает.</p>
+    <p>При сохранении расширение переписывает файл. Отдельную подсветку стиля оно не показывает. Проверка без записи — <code>composer format:check</code>. Команда палитры <code>php-cs-fixer: fix this file</code> делает то же, что сохранение.</p>
+    <p><code>${workspaceFolder}</code> — первый корень окна. Если открыт не каталог репозитория, подставьте полный путь к <code>php-cs-fixer.bat</code> и к <code>.php-cs-fixer.dist.php</code>. Cursor читает те же настройки.</p>
 
     <h2>Логи</h2>
     <p><code>cm-clear-log</code> входит в обычный <code>docker compose up</code>. Контейнер один раз удаляет <code>logs/api-server/error.log</code>, <code>logs/nginx/error.log</code> и <code>logs/nginx/access.log</code> и завершается. При следующем <code>up</code> Compose запускает его снова, и логи стираются заново.</p>

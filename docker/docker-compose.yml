@@ -1,8 +1,7 @@
-name: cm-docker
+name: mini-spotify
 
 services:
   cm-gateway:
-    container_name: cm-gateway
     build: ./images/nginx
     restart: unless-stopped
     ports:
@@ -12,6 +11,7 @@ services:
       - ../logs/nginx:/var/log/nginx
       - ../api-server:/var/www/api-server
       - ../api-client:/var/www/api-client
+      - ../api-docs/dist:/var/www/api-docs
       - ../examples:/var/www/examples
     networks:
       - cm-network            
@@ -20,7 +20,6 @@ services:
     build:
       context: ./images/api-server
     restart: unless-stopped
-    container_name: cm-api-server
     working_dir: /var/www/api-server
     depends_on:
       cm-database:
@@ -37,7 +36,6 @@ services:
   cm-database:
     image: mysql:9.7.4
     restart: unless-stopped
-    container_name: cm-database
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -60,7 +58,6 @@ services:
   cm-redis:
     image: redis:8.10.3-alpine
     restart: unless-stopped
-    container_name: cm-redis
     volumes:
       - redis:/data
     networks:
@@ -68,7 +65,6 @@ services:
 
   cm-redis-commander:
     image: ghcr.io/joeferner/redis-commander:0.9.1
-    container_name: cm-redis-commander
     restart: unless-stopped
     environment:
       - REDIS_HOSTS=cm-redis
@@ -81,7 +77,6 @@ services:
       
   cm-mailpit:
     image: axllent/mailpit:v1.34.0
-    container_name: cm-mailpit
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
@@ -91,7 +86,6 @@ services:
   
   cm-clear-log:
     image: alpine:3.22
-    container_name: cm-clear-log
     restart: "no"
     command: ["sh", "-c", "rm -f /var/log/php/error.log /var/log/nginx/error.log /var/log/nginx/access.log"]
     volumes:
@@ -100,7 +94,6 @@ services:
       
   cm-phpmyadmin:
     image: phpmyadmin/phpmyadmin:5.2.3
-    container_name: cm-phpmyadmin
     restart: unless-stopped
     depends_on:
       cm-database:
@@ -122,4 +115,3 @@ volumes:
 networks:
   cm-network:
     driver: bridge
-    name: cm-network

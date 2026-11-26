@@ -8,28 +8,45 @@
 
 | Сервис | Контейнер | Образ | Назначение |
 |---|---|---|---|
-| `cm-gateway` | `cm-gateway` | Nginx 1.30.7 | Принимает HTTP и отдаёт PHP в FPM |
-| `cm-api-server` | `cm-api-server` | PHP 8.5.13-FPM | Код из `api-server` |
-| `cm-database` | `cm-database` | MySQL 9.7.4 | База `cm_api_server` |
-| `cm-redis` | `cm-redis` | Redis 8.10.3 | Кэш и очереди |
-| `cm-phpmyadmin` | — | phpMyAdmin 5.2.3 | Веб-интерфейс MySQL |
-| `cm-redis-commander` | — | Redis Commander 0.9.1 | Веб-интерфейс Redis, образ с GHCR |
-| `cm-mailpit` | `cm-mailpit` | Mailpit 1.34.0 | Перехватывает исходящую почту |
-| `cm-clear-log` | `cm-clear-log` | Alpine 3.22 | При каждом запуске стека удаляет файлы логов |
+| `cm-gateway` | `mini-spotify-cm-gateway-1` | Nginx 1.30.7 | Принимает HTTP и отдаёт PHP в FPM |
+| `cm-api-server` | `mini-spotify-cm-api-server-1` | PHP 8.5.13-FPM | Код из `api-server` |
+| `cm-database` | `mini-spotify-cm-database-1` | MySQL 9.7.4 | База `cm_api_server` |
+| `cm-redis` | `mini-spotify-cm-redis-1` | Redis 8.10.3 | Кэш и очереди |
+| `cm-phpmyadmin` | `mini-spotify-cm-phpmyadmin-1` | phpMyAdmin 5.2.3 | Веб-интерфейс MySQL |
+| `cm-redis-commander` | `mini-spotify-cm-redis-commander-1` | Redis Commander 0.9.1 | Веб-интерфейс Redis, образ с GHCR |
+| `cm-mailpit` | `mini-spotify-cm-mailpit-1` | Mailpit 1.34.0 | Перехватывает исходящую почту |
+| `cm-clear-log` | `mini-spotify-cm-clear-log-1` | Alpine 3.22 | При каждом запуске стека удаляет файлы логов |
 
-Сервисы одной сети `cm-network` видят друг друга по имени: `cm-api-server`, `cm-database`, `cm-redis`, `cm-mailpit`.
+Проект Compose называется `mini-spotify`. Сеть Docker — `mini-spotify_cm-network`. Внутри неё сервисы видят друг друга по имени сервиса: `cm-api-server`, `cm-database`, `cm-redis`, `cm-mailpit`.
 
 В образ PHP установлены Composer 2.9, расширения `gd`, `mysqli`, `pdo_mysql`, `redis`, `zip` и Xdebug. `openssl`, `curl`, `mbstring` и `fileinfo` уже есть в официальном образе. OPcache выключен, чтобы правки PHP-файлов были видны сразу.
 
 `cm-api-server` и phpMyAdmin стартуют после того, как MySQL ответит на `mysqladmin ping`.
 
-## Первый запуск
+## Установка
 
-Нужны Docker и Docker Compose v2.
+Нужны Docker, Docker Compose v2 и Node.js 22. Команды Docker запускаются из каталога `docker`.
+
+Поднять стек:
 
 ```bash
 docker compose up -d --build
 ```
+
+Зависимости PHP, после сборки образа:
+
+```bash
+docker compose exec cm-api-server composer install
+```
+
+Справочник API. Каталог `api-docs/dist` в git не входит. Из каталога `api-docs`:
+
+```bash
+npm ci
+npm run build
+```
+
+`npm ci` ставит `@scalar/api-reference` и Vite по `package-lock.json`. `npm run build` пишет статику в `api-docs/dist`. Если шлюз уже был запущен до появления этого тома, из каталога `docker` один раз выполните `docker compose up -d cm-gateway`. Дальше новые файлы в `dist` видны сразу. Правки `public/openapi.yaml` или `src/main.js` попадают на сайт после повторного `npm run build`.
 
 В файл `C:\Windows\System32\drivers\etc\hosts` добавьте строку (на Linux и macOS это `/etc/hosts`):
 
@@ -37,11 +54,17 @@ docker compose up -d --build
 127.0.0.1 hello-docker.loc
 ```
 
-Сайт: http://hello-docker.loc/
+Адреса страниц собраны ниже и на http://hello-docker.loc/examples/readme.php .
+
+## Первый запуск
+
+Сайт: http://hello-docker.loc/ — фронт-контроллер API альбомов (`api-server/index.php`). Что умеет приложение, описано в [PROJECT.md](PROJECT.md).
 
 Корень сайта — каталог `api-server`. Статика клиента доступна по http://hello-docker.loc/app/ и берётся из каталога `api-client`. Если файла нет, Nginx отдаёт `api-client/index.html`.
 
-Демонстрация MySQL, SQL и Redis: http://hello-docker.loc/examples/ . Краткая справка для браузера: http://hello-docker.loc/examples/readme.php . Файлы лежат в каталоге `examples` и смонтированы в Nginx и PHP как `/var/www/examples`.
+Демонстрация MySQL, SQL и Redis: http://hello-docker.loc/examples/ . Та же справка в браузере: http://hello-docker.loc/examples/readme.php . Файлы лежат в каталоге `examples` и смонтированы в Nginx и PHP как `/var/www/examples`.
+
+Справочник API: http://hello-docker.loc/docs/ . Для черновика спецификации из каталога `api-docs` можно запустить `npm run dev`: страница откроется на Vite, запросы `/api` проксируются на `http://hello-docker.loc`.
 
 Остановить стек:
 
@@ -64,6 +87,9 @@ docker compose down
 | Сайт | http://hello-docker.loc/ |
 | Клиент | http://hello-docker.loc/app/ |
 | Примеры | http://hello-docker.loc/examples/ |
+| Справка | http://hello-docker.loc/examples/readme.php |
+| Документация API | http://hello-docker.loc/docs/ |
+| Список альбомов | http://hello-docker.loc/api/albums/all |
 | phpMyAdmin | http://127.0.0.1:8081/ |
 | Redis Commander | http://127.0.0.1:8082/ |
 | Mailpit | http://127.0.0.1:8025/ |
@@ -84,10 +110,11 @@ MySQL и Redis на хост не проброшены. Из PHP к ним по�
 | `api-server` | `/var/www/api-server` в Nginx и PHP |
 | `api-client` | `/var/www/api-client` в Nginx |
 | `examples` | `/var/www/examples` в Nginx и PHP |
+| `api-docs/dist` | `/var/www/api-docs` в Nginx |
 | `logs/nginx` | журналы Nginx |
 | `logs/api-server` | журнал PHP `error.log` |
-| volume `db-mysql` | данные MySQL |
-| volume `redis` | данные Redis |
+| volume `mini-spotify_db-mysql` | данные MySQL |
+| volume `mini-spotify_redis` | данные Redis |
 
 Конфиг виртуального хоста: `docker/images/nginx/hosts/hello-docker.loc.conf`. Он смонтирован в контейнер, после правки достаточно перезапустить шлюз:
 
@@ -107,13 +134,62 @@ Xdebug включён в режиме `debug` и стартует по триг�
 
 ## Composer
 
-Зависимости описаны в `api-server/composer.json` (PHP 8.5, `chrome-php/chrome` 1.16, Guzzle 7). Composer стоит в контейнере API. Каталог `api-server` смонтирован как рабочий, поэтому lock обновляется так:
+Зависимости описаны в `api-server/composer.json` (PHP 8.5, `netresearch/jsonmapper` 4, PHPUnit 11, `chrome-php/chrome` 1.16, Guzzle 7). `composer.lock` с этим файлом совпадает. Composer стоит в контейнере API, каталог `api-server` смонтирован как рабочий. После первой сборки образа пакеты ставятся так:
 
 ```bash
-docker compose exec cm-api-server composer update
+docker compose exec cm-api-server composer install
 ```
 
-`composer.lock` должен совпадать с `composer.json`. Сейчас lock ещё от старых пакетов: его стоит пересобрать этой командой после первой сборки образа.
+## PHP CS Fixer
+
+Стиль PHP в каталоге `api-server` задаёт `friendsofphp/php-cs-fixer`. Правила `@PER-CS` лежат в `api-server/.php-cs-fixer.dist.php`. Тело файла сдвинуто на 4 пробела: строка `<?php` остаётся у левого края, `declare` и остальной код начинаются с отступа. Пакет ставится вместе с остальными зависимостями. Из каталога `api-server`:
+
+```bash
+composer format
+composer format:check
+```
+
+`format` переписывает файлы. `format:check` только проверяет и завершается с ошибкой, если стиль разъехался. Каталоги `examples` и `api-docs` эта проверка не смотрит.
+
+PhpStorm и VS Code вызывают тот же бинарник и тот же конфиг.
+
+### PhpStorm
+
+`Ctrl+Alt+S` → PHP | Quality Tools. В блоке External formatter выберите PHP CS Fixer. Отдельного пункта Run PHP CS Fixer в Tools | Actions on Save нет: при сохранении инструмент вызывает галочка Reformat code.
+
+На странице PHP | Quality Tools | PHP CS Fixer:
+
+- Configuration — интерпретатор PHP 8.5, путь `api-server/vendor/bin/php-cs-fixer`. Если интерпретатор — контейнер, путь `/var/www/api-server/vendor/bin/php-cs-fixer`.
+- Ruleset — Custom, файл `api-server/.php-cs-fixer.dist.php`. Сам PhpStorm ищет конфиг в корне проекта и его не находит: файл лежит в `api-server`. Пока Ruleset не Custom, IDE берёт встроенный набор вроде PSR12, без сдвига на 4 пробела.
+- Run mode — On the fly подсвечивает замечания. Запись файла это не переписывает.
+
+Editor | Inspections | PHP | Quality Tools | PHP CS Fixer validation — включено. Исправление отмеченного места — `Alt+Enter`, пункт PHP CS Fixer: fix the whole file.
+
+Tools | Actions on Save | Reformat code — включено. Это и есть запуск php-cs-fixer при сохранении.
+
+Advanced Settings, блок PHP: галочка Run built-in formatter before external formatter снята. Если она включена, PhpStorm сначала применяет свой стиль и прижимает файл к левому краю, затем php-cs-fixer добавляет 4 пробела.
+
+### VS Code
+
+Расширение `junstyle.php-cs-fixer`. В `settings.json` укажите бинарник из `vendor`. Phar, встроенный в расширение, для PHP 8.5 не подходит.
+
+```json
+{
+  "php-cs-fixer.executablePathWindows": "${workspaceFolder}/api-server/vendor/bin/php-cs-fixer.bat",
+  "php-cs-fixer.config": "${workspaceFolder}/api-server/.php-cs-fixer.dist.php",
+  "php-cs-fixer.rules": "",
+  "php-cs-fixer.onsave": true,
+  "[php]": {
+    "editor.defaultFormatter": "junstyle.php-cs-fixer"
+  }
+}
+```
+
+Пустой `php-cs-fixer.rules` нужен, чтобы расширение читало `.php-cs-fixer.dist.php`. Со значением по умолчанию `@PSR12` оно передаёт `--rules` и конфиг проекта пропускает.
+
+При сохранении расширение переписывает файл. Отдельную подсветку стиля оно не показывает. Проверка без записи — `composer format:check`. Команда палитры `php-cs-fixer: fix this file` делает то же, что сохранение.
+
+`${workspaceFolder}` — первый корень окна. Если открыт не каталог репозитория, подставьте полный путь к `php-cs-fixer.bat` и к `.php-cs-fixer.dist.php`. Cursor читает те же настройки.
 
 ## Логи
 
