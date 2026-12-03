@@ -1,0 +1,1 @@
+[{"id":1,"email":"demo@hello-docker.loc","passwordHash":"$2y$12$t1f1BackC6X1f5ztx5\/S0O1wMRSimGtqIgSNdAd1Cz1iVsCrjGNmK","active":true,"activationToken":null},{"id":2,"email":"mk@example.com","passwordHash":"$2y$12$4wN9vmH0YaOFG15AXxiTOe2WXxO1if4dHe5Krm3sCadqTJsYJd1gG","active":true,"activationToken":null}]

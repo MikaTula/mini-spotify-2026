@@ -7,7 +7,7 @@
     use App\Api\Models\AlbumModel;
     use App\Utils\DataUtils;
 
-    class AlbumsRepository
+    class AlbumsRepository implements IAlbumsRepository
     {
         private array $albums;
 
@@ -50,9 +50,10 @@
             foreach ($this->albums as $key => $album) {
                 if ($album['id'] === $albumModel->id) {
                     foreach ($albumModel as $param => $value) {
-                        if ($value !== null) {
-                            $this->albums[$key][$param] = $value;
+                        if ($param === 'ownerId' || $value === null) {
+                            continue;
                         }
+                        $this->albums[$key][$param] = $value;
                     }
                     $this->update($this->albums);
 
@@ -63,11 +64,14 @@
             return null;
         }
 
-        public function post(AlbumModel $album): array
+        public function post(AlbumModel $album, int $ownerId): array
         {
             $created = [
-                'id'       => (int) end($this->albums)['id'] + 1, 'name' => $album->name,
-                'artistId' => $album->artistId, 'year' => $album->year,
+                'id'       => $this->albums === [] ? 1 : (int) end($this->albums)['id'] + 1,
+                'name'     => $album->name,
+                'artistId' => $album->artistId,
+                'year'     => $album->year,
+                'ownerId'  => $ownerId,
             ];
             $this->albums[] = $created;
             $this->update($this->albums);

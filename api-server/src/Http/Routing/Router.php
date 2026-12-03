@@ -19,14 +19,19 @@
             $this->routes = $routes;
         }
 
-        public function findRequestHandler(string $method, string $path): ?callable
+        public function findRoute(string $method, string $path): ?Route
         {
             foreach ($this->routes as $route) {
                 if ($route->canHandle($method, $path)) {
-                    return $route->getHandler();
+                    return $route;
                 }
             }
 
             return null;
+        }
+
+        public function findRequestHandler(string $method, string $path): ?callable
+        {
+            return $this->findRoute($method, $path)?->getHandler();
         }
     }

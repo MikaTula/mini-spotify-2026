@@ -4,14 +4,20 @@
 
     namespace App\Http;
 
+    use App\Http\Validators\EmailValidator;
     use App\Http\Validators\IntValidator;
     use App\Http\Validators\MaxLengthValidator;
+    use App\Http\Validators\MinLengthValidator;
     use App\Http\Validators\RequiredValidator;
 
     abstract class Request
     {
         /** @var array<string, string> */
         public array $validationMessages;
+
+        public ?int $userId = null;
+
+        public ?string $token = null;
 
         public function __construct(
             public readonly string $method,
@@ -40,6 +46,21 @@
                         case 'int':
                             if (!(new IntValidator())->isValid($field, $this->data->params)) {
                                 $this->validationMessages[$field] = 'Field must be int';
+                                return false;
+                            }
+                            break;
+
+                        case 'email':
+                            if (!(new EmailValidator())->isValid($field, $this->data->params)) {
+                                $this->validationMessages[$field] = 'Field must be email';
+                                return false;
+                            }
+                            break;
+
+                        case stripos($rule, 'min:') !== false:
+                            $minLength = (int) substr($rule, 4);
+                            if (!(new MinLengthValidator($minLength))->isValid($field, $this->data->params)) {
+                                $this->validationMessages[$field] = 'Field length must be at least ' . $minLength;
                                 return false;
                             }
                             break;

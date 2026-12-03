@@ -11,8 +11,8 @@
         private string $file;
 
         private array $albums = [
-            ['id' => 1, 'name' => 'A', 'artistId' => 1, 'year' => 2001],
-            ['id' => 2, 'name' => 'B', 'artistId' => 1, 'year' => 2002],
+            ['id' => 1, 'name' => 'A', 'artistId' => 1, 'year' => 2001, 'ownerId' => 1],
+            ['id' => 2, 'name' => 'B', 'artistId' => 1, 'year' => 2002, 'ownerId' => 1],
         ];
 
         protected function setUp(): void
@@ -46,10 +46,10 @@
             $model->artistId = 5;
             $model->year = 1999;
 
-            $created = $repo->post($model);
+            $created = $repo->post($model, 7);
 
             $this->assertEquals([
-                'id' => 3, 'name' => 'New', 'artistId' => 5, 'year' => 1999,
+                'id' => 3, 'name' => 'New', 'artistId' => 5, 'year' => 1999, 'ownerId' => 7,
             ], $created);
             $this->assertEquals($created, (new AlbumsRepository($this->file))->getById(3));
             $this->assertCount(1, glob($this->file . '.*') ?: []);
@@ -61,12 +61,14 @@
             $model = new AlbumModel();
             $model->id = 1;
             $model->name = 'Renamed';
+            $model->ownerId = 9;
 
             $updated = $repo->put($model);
 
             $this->assertEquals('Renamed', $updated['name']);
             $this->assertEquals(1, $updated['artistId']);
             $this->assertEquals(2001, $updated['year']);
+            $this->assertEquals(1, $updated['ownerId']);
             $this->assertEquals($updated, (new AlbumsRepository($this->file))->getById(1));
 
             $missing = new AlbumModel();

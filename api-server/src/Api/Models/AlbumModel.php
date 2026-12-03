@@ -10,4 +10,6 @@
         public ?string $name = null;
         public ?int $artistId = null;
         public ?int $year = null;
+
+        public ?int $ownerId = null;
     }

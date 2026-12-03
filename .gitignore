@@ -2,4 +2,6 @@
 /vendor
 /logs
 
-/api-server/resources/input/albums.txt.*
+# DataUtils backups: albums.txt.20261203-111645
+api-server/resources/input/*.txt.*
+

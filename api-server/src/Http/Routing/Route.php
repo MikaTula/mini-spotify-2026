@@ -9,7 +9,10 @@
         /** @var callable $action */
         private $action;
 
-        public function __construct(private string $method, private string $path, callable $action)
+        /** @var array<int, string> */
+        private array $middlewares = [];
+
+        public function __construct(private readonly string $method, private readonly string $path, callable $action)
         {
             $this->action = $action;
         }
@@ -37,6 +40,24 @@
         public static function createDelete(string $path, callable $action): Route
         {
             return self::create('DELETE', $path, $action);
+        }
+
+        /**
+         * @param  array<int, string>  $middlewares
+         */
+        public function with(array $middlewares): self
+        {
+            $this->middlewares = $middlewares;
+
+            return $this;
+        }
+
+        /**
+         * @return array<int, string>
+         */
+        public function getMiddlewares(): array
+        {
+            return $this->middlewares;
         }
 
         public function canHandle(string $method, string $path): bool

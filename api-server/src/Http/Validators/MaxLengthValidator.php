@@ -15,6 +15,10 @@
 
         public function isValid(string $fieldName, array $params): bool
         {
-            return strlen($params[$fieldName]) <= $this->maxLength;
+            if (!array_key_exists($fieldName, $params) || $params[$fieldName] === null) {
+                return true;
+            }
+
+            return strlen((string) $params[$fieldName]) <= $this->maxLength;
         }
     }
