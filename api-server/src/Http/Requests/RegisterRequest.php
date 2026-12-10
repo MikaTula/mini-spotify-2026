@@ -4,7 +4,7 @@
 
     namespace App\Http\Requests;
 
-    use App\Api\Models\UserModel;
+    use App\Dto\UserDto;
     use App\Http\Request;
     use JsonMapper;
     use JsonMapper_Exception;
@@ -22,8 +22,8 @@
         /**
          * @throws JsonMapper_Exception
          */
-        public function getModel(): UserModel
+        public function getModel(): UserDto
         {
-            return new JsonMapper()->map((object) $this->data->params, new UserModel());
+            return new JsonMapper()->map((object) $this->data->params, new UserDto());
         }
     }

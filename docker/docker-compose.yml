@@ -15,7 +15,7 @@ services:
       - ../examples:/var/www/examples
     networks:
       - cm-network            
-
+      
   cm-api-server:
     build:
       context: ./images/api-server
@@ -48,6 +48,9 @@ services:
       timeout: 5s
       retries: 20
       start_period: 30s
+    ports:
+      #- "127.0.0.1:3306:3306"
+      - "3306:3306"
     environment:
       - MYSQL_ALLOW_EMPTY_PASSWORD=true
       # - MYSQL_ROOT_PASSWORD=secret

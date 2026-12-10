@@ -4,14 +4,14 @@
 
     namespace App\Http\Middleware;
 
-    use App\DataAccess\IUsersRepository;
     use App\Http\Request;
     use App\Http\Response;
     use App\Http\ResponseCode;
+    use App\Service\UserService;
 
     readonly class ActiveUserMiddleware implements IMiddleware
     {
-        public function __construct(private IUsersRepository $users) {}
+        public function __construct(private UserService $users) {}
 
         public function handle(Request $request, callable $next): Response
         {
@@ -19,9 +19,11 @@
             if ($user === null) {
                 return new Response(ResponseCode::Unauthorized->value, ['message' => 'Unauthorized']);
             }
-            if (!$user['active']) {
+            if (!$user->active) {
                 return new Response(ResponseCode::Forbidden->value, ['message' => 'Need activate user']);
             }
+
+            $request->role = $user->role;
 
             return $next($request);
         }

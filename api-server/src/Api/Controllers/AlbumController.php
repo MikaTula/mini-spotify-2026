@@ -4,61 +4,52 @@
 
     namespace App\Api\Controllers;
 
-    use App\DataAccess\IAlbumsRepository;
+    use App\Dal\AlbumData;
     use App\Http\Requests\AlbumRequest;
     use App\Http\Response;
     use App\Http\ResponseCode;
+    use App\Service\AlbumService;
 
     class AlbumController extends BaseController
     {
-        public function __construct(private readonly IAlbumsRepository $albumsRepository) {}
+        public function __construct(private readonly AlbumService $albums) {}
 
         public function getAlbums(): Response
         {
-            return $this->successResponse($this->albumsRepository->getAll());
+            return $this->call(fn(): array => array_map(
+                static fn(AlbumData $album): array => $album->toArray(),
+                $this->albums->getAll(),
+            ));
         }
 
         public function getAlbum(AlbumRequest $request): Response
         {
-            $album = $this->albumsRepository->getById($request->getModel()->id);
-
-            return ($album !== null)
-                    ? $this->successResponse($album)
-                    : $this->failResponse(ResponseCode::NotFound, 'No such album');
+            return $this->call(fn(): array => $this->albums->getById($request->getModel()->id)->toArray());
         }
 
         public function deleteAlbum(AlbumRequest $request): Response
         {
-            $album = $this->albumsRepository->getById($request->getModel()->id);
-            if ($album === null) {
-                return $this->failResponse(ResponseCode::NotFound, 'No such album');
-            }
-            if ((int) $album['ownerId'] !== (int) $request->userId) {
-                return $this->failResponse(ResponseCode::Forbidden, 'Not the album owner');
-            }
+            return $this->call(function () use ($request): null {
+                $this->albums->delete($request->getModel()->id, (int) $request->userId, $request->role);
 
-            $this->albumsRepository->removeById($request->getModel()->id);
-
-            return new Response(ResponseCode::NoContent->value);
+                return null;
+            }, ResponseCode::NoContent);
         }
 
         public function putAlbum(AlbumRequest $request): Response
         {
-            $existing = $this->albumsRepository->getById($request->getModel()->id);
-            if ($existing === null) {
-                return $this->failResponse(ResponseCode::NotFound, 'No such album');
-            }
-            if ((int) $existing['ownerId'] !== (int) $request->userId) {
-                return $this->failResponse(ResponseCode::Forbidden, 'Not the album owner');
-            }
-
-            return $this->successResponse($this->albumsRepository->put($request->getModel()));
+            return $this->call(fn(): array => $this->albums->update(
+                $request->getModel(),
+                (int) $request->userId,
+                $request->role,
+            )->toArray());
         }
 
         public function postAlbum(AlbumRequest $request): Response
         {
-            $album = $this->albumsRepository->post($request->getModel(), (int) $request->userId);
-
-            return $this->successResponse($album, ResponseCode::Created);
+            return $this->call(
+                fn(): array => $this->albums->create($request->getModel(), (int) $request->userId)->toArray(),
+                ResponseCode::Created,
+            );
         }
     }

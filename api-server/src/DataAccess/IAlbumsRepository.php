@@ -4,17 +4,19 @@
 
     namespace App\DataAccess;
 
-    use App\Api\Models\AlbumModel;
+    use App\Dto\AlbumDto;
+    use App\Dal\AlbumData;
 
     interface IAlbumsRepository
     {
-        public function getAll(): ?array;
+        /** @return AlbumData[] */
+        public function getAll(): array;
 
-        public function getById(int $albumId): ?array;
+        public function getById(int $albumId): ?AlbumData;
 
         public function removeById(int $albumId): bool;
 
-        public function put(AlbumModel $albumModel): ?array;
+        public function put(AlbumDto $album): ?AlbumData;
 
-        public function post(AlbumModel $album, int $ownerId): array;
+        public function post(AlbumDto $album): AlbumData;
     }

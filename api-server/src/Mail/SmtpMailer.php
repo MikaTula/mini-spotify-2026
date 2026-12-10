@@ -4,61 +4,47 @@
 
     namespace App\Mail;
 
+    use PHPMailer\PHPMailer\Exception as MailException;
+    use PHPMailer\PHPMailer\PHPMailer;
     use RuntimeException;
 
-    class SmtpMailer implements IMailer
+    readonly class SmtpMailer implements IMailer
     {
         public function __construct(
-            private readonly string $host = 'cm-mailpit:1025',
-            private readonly string $from = 'noreply@hello-docker.loc',
+            private string $host,
+            private int    $port,
+            private string $from,
         ) {}
+
+        public static function fromEnv(): self
+        {
+            $host = getenv('MAIL_HOST');
+            $port = getenv('MAIL_PORT');
+            $from = getenv('MAIL_FROM');
+            if (!is_string($host) || $host === '' || !is_string($port) || (int) $port <= 0 || !is_string($from) || $from === '') {
+                throw new RuntimeException('MAIL_HOST, MAIL_PORT and MAIL_FROM are required');
+            }
+
+            return new self($host, (int) $port, $from);
+        }
 
         public function send(string $to, string $subject, string $text): void
         {
-            $socket = stream_socket_client('tcp://' . $this->host, $errno, $error, 3);
-            if ($socket === false) {
-                throw new RuntimeException($error !== '' ? $error : 'SMTP is unavailable');
+            $mail = new PHPMailer(true);
+            try {
+                $mail->isSMTP();
+                $mail->Host = $this->host;
+                $mail->Port = $this->port;
+                $mail->SMTPAuth = false;
+                $mail->SMTPAutoTLS = false;
+                $mail->CharSet = PHPMailer::CHARSET_UTF8;
+                $mail->setFrom($this->from);
+                $mail->addAddress($to);
+                $mail->Subject = $subject;
+                $mail->Body = $text;
+                $mail->send();
+            } catch (MailException $e) {
+                throw new RuntimeException($e->getMessage(), 0, $e);
             }
-
-            $read = static function () use ($socket): string {
-                $line = '';
-                do {
-                    $line = fgets($socket);
-                    if ($line === false) {
-                        throw new RuntimeException('Empty SMTP reply');
-                    }
-                } while (isset($line[3]) && $line[3] === '-');
-
-                return $line;
-            };
-            $write = static function (string $command) use ($socket, $read): void {
-                fwrite($socket, $command . "\r\n");
-                $reply = $read();
-                if ($reply === '' || ($reply[0] !== '2' && $reply[0] !== '3')) {
-                    throw new RuntimeException(trim($reply));
-                }
-            };
-
-            $read();
-            $write('EHLO mini-spotify');
-            $write('MAIL FROM:<' . $this->from . '>');
-            $write('RCPT TO:<' . $to . '>');
-            $write('DATA');
-            $subject = str_replace(["\r", "\n"], '', $subject);
-            $text = str_replace("\n.", "\n..", $text);
-            fwrite(
-                $socket,
-                'From: ' . $this->from . "\r\n"
-                . 'To: ' . $to . "\r\n"
-                . 'Subject: ' . $subject . "\r\n"
-                . "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
-                . $text . "\r\n.\r\n",
-            );
-            $reply = $read();
-            if ($reply === '' || $reply[0] !== '2') {
-                throw new RuntimeException(trim($reply));
-            }
-            fwrite($socket, "QUIT\r\n");
-            fclose($socket);
         }
     }

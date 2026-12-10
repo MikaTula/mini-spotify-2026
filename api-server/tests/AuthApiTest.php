@@ -1,13 +1,18 @@
 <?php
 
     use App\Api\Controllers\AuthController;
-    use App\DataAccess\FileSessionsRepository;
-    use App\DataAccess\FileUsersRepository;
+    use App\Auth\Jwt;
+    use App\DataAccess\Repositories\File\FileTokenRepository;
+    use App\DataAccess\Repositories\File\FileUsersRepository;
+    use App\Dal\Helpers\Role;
     use App\Http\Requests\ActivateRequest;
     use App\Http\Requests\EmptyRequest;
     use App\Http\Requests\LoginRequest;
     use App\Http\Requests\RegisterRequest;
     use App\Mail\ActivationMail;
+    use App\Service\AuthService;
+    use App\Service\TokenService;
+    use App\Service\UserService;
     use PHPUnit\Framework\TestCase;
 
     require_once __DIR__ . '/RecordingMailer.php';
@@ -16,11 +21,11 @@
     {
         private string $usersFile;
 
-        private string $sessionsFile;
+        private string $tokensFile;
 
         private FileUsersRepository $users;
 
-        private FileSessionsRepository $sessions;
+        private FileTokenRepository $tokens;
 
         private RecordingMailer $mailer;
 
@@ -29,22 +34,20 @@
         protected function setUp(): void
         {
             $this->usersFile = tempnam(sys_get_temp_dir(), 'users');
-            $this->sessionsFile = tempnam(sys_get_temp_dir(), 'sessions');
+            $this->tokensFile = tempnam(sys_get_temp_dir(), 'tokens');
             file_put_contents($this->usersFile, '[]');
-            file_put_contents($this->sessionsFile, '[]');
+            file_put_contents($this->tokensFile, '[]');
             $this->users = new FileUsersRepository($this->usersFile);
-            $this->sessions = new FileSessionsRepository($this->sessionsFile);
+            $this->tokens = new FileTokenRepository($this->tokensFile);
             $this->mailer = new RecordingMailer();
-            $this->controller = new AuthController(
-                $this->users,
-                $this->sessions,
-                new ActivationMail($this->mailer, 'http://hello-docker.loc'),
-            );
+            $tokenService = new TokenService($this->tokens, $this->jwt());
+            $userService = new UserService($this->users, $tokenService, new ActivationMail($this->mailer, 'http://hello-docker.loc'));
+            $this->controller = new AuthController(new AuthService($userService, $tokenService));
         }
 
         protected function tearDown(): void
         {
-            foreach ([$this->usersFile, $this->sessionsFile] as $file) {
+            foreach ([$this->usersFile, $this->tokensFile] as $file) {
                 foreach (glob($file . '.*') ?: [] as $backup) {
                     unlink($backup);
                 }
@@ -52,7 +55,7 @@
             }
         }
 
-        public function test_register_returns_token_without_password()
+        public function test_register_returns_user_without_password()
         {
             $response = $this->controller->register($this->registerRequest('secret'));
 
@@ -61,13 +64,12 @@
                 'id' => 1,
                 'email' => 'ann@hello-docker.loc',
                 'active' => false,
-            ], $response->body['user']);
-            $this->assertArrayNotHasKey('passwordHash', $response->body['user']);
-            $this->assertArrayNotHasKey('activationToken', $response->body['user']);
-            $this->assertEquals(
-                $response->body['token'],
-                $this->sessions->getByToken($response->body['token'])['token'],
-            );
+                'role' => 'user',
+            ], $response->body);
+            $this->assertArrayNotHasKey('passwordHash', $response->body);
+            $this->assertArrayNotHasKey('activationToken', $response->body);
+            $this->assertArrayNotHasKey('token', $response->body);
+            $this->assertEquals([], json_decode(file_get_contents($this->tokensFile), true));
             $this->assertStringContainsString($this->activationToken(), $this->mailer->messages[0]['text']);
             $this->assertEquals('ann@hello-docker.loc', $this->mailer->messages[0]['to']);
         }
@@ -118,10 +120,10 @@
 
             $this->assertEquals(200, $ok->status);
             $this->assertEquals('ann@hello-docker.loc', $ok->body['user']['email']);
-            $this->assertNotSame(
-                $this->sessions->getByToken($ok->body['token']),
-                null,
-            );
+            $this->assertEquals('user', $ok->body['user']['role']);
+            $claims = $this->jwt()->parse($ok->body['token']);
+            $this->assertEquals($claims['jti'], $this->tokens->getByJti($claims['jti'])->jti);
+            $this->assertEquals(1, $claims['userId']);
             $this->assertEquals(401, $badPassword->status);
             $this->assertEquals('Invalid email or password', $badPassword->body['message']);
             $this->assertEquals($badPassword->body, $badLogin->body);
@@ -131,28 +133,65 @@
         {
             $this->controller->register($this->registerRequest('secret'));
             $this->controller->activate($this->activateRequest($this->activationToken()));
+            $this->controller->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
             $again = $this->controller->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
 
-            $stored = json_decode(file_get_contents($this->sessionsFile), true);
+            $stored = json_decode(file_get_contents($this->tokensFile), true);
             $this->assertCount(2, $stored);
-            $this->assertEquals($again->body['token'], $stored[1]['token']);
+            $this->assertEquals($this->jwt()->parse($again->body['token'])['jti'], $stored[1]['jti']);
         }
 
         public function test_logout_removes_only_the_current_token()
         {
-            $registered = $this->controller->register($this->registerRequest('secret'));
+            $this->controller->register($this->registerRequest('secret'));
             $this->controller->activate($this->activateRequest($this->activationToken()));
+            $first = $this->controller->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
             $again = $this->controller->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
 
             $request = $this->emptyRequest();
-            $request->token = $registered->body['token'];
+            $request->jti = $this->jwt()->parse($first->body['token'])['jti'];
             $response = $this->controller->logout($request);
 
             $this->assertEquals(204, $response->status);
             $this->assertNull($response->body);
-            $stored = new FileSessionsRepository($this->sessionsFile);
-            $this->assertNull($stored->getByToken($registered->body['token']));
-            $this->assertNotNull($stored->getByToken($again->body['token']));
+            $stored = new FileTokenRepository($this->tokensFile);
+            $this->assertNull($stored->getByJti($request->jti));
+            $this->assertNotNull($stored->getByJti($this->jwt()->parse($again->body['token'])['jti']));
+        }
+
+        public function test_revoke_requires_admin_and_exactly_one_target()
+        {
+            $this->controller->register($this->registerRequest('secret'));
+            $this->controller->activate($this->activateRequest($this->activationToken()));
+            $this->controller->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
+            $this->controller->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
+
+            $forbidden = $this->controller->revoke($this->revokeRequest(Role::USER->value, ['all' => '1']));
+            $neither = $this->controller->revoke($this->revokeRequest(Role::ADMIN->value, []));
+            $both = $this->controller->revoke($this->revokeRequest(Role::ADMIN->value, ['userId' => '1', 'all' => '1']));
+            $badId = $this->controller->revoke($this->revokeRequest(Role::ADMIN->value, ['userId' => '1abc']));
+            $missing = $this->controller->revoke($this->revokeRequest(Role::ADMIN->value, ['userId' => '9']));
+            $oneUser = $this->controller->revoke($this->revokeRequest(Role::ADMIN->value, ['userId' => '1']));
+
+            $this->assertEquals(403, $forbidden->status);
+            $this->assertEquals(400, $neither->status);
+            $this->assertEquals(400, $both->status);
+            $this->assertEquals(400, $badId->status);
+            $this->assertEquals(404, $missing->status);
+            $this->assertEquals(204, $oneUser->status);
+            $this->assertEquals([], json_decode(file_get_contents($this->tokensFile), true));
+        }
+
+        public function test_revoke_all_clears_every_token()
+        {
+            $this->controller->register($this->registerRequest('secret'));
+            $this->controller->activate($this->activateRequest($this->activationToken()));
+            $this->controller->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
+
+            $response = $this->controller->revoke($this->revokeRequest(Role::ADMIN->value, ['all' => '1']));
+
+            $this->assertEquals(204, $response->status);
+            $this->assertEquals([], json_decode(file_get_contents($this->tokensFile), true));
         }
 
         public function test_register_rules()
@@ -192,6 +231,21 @@
             preg_match('/token=([a-f0-9]+)/', $this->mailer->messages[array_key_last($this->mailer->messages)]['text'], $matches);
 
             return $matches[1];
+        }
+
+        private function jwt(?int $ttl = null): Jwt
+        {
+            return new Jwt((string) getenv('JWT_SECRET'), $ttl ?? (int) getenv('JWT_TTL'));
+        }
+
+        private function revokeRequest(string $role, array $params): EmptyRequest
+        {
+            $data = new stdClass();
+            $data->params = $params;
+            $request = new EmptyRequest('POST', '/api/auth/revoke', $data);
+            $request->role = $role;
+
+            return $request;
         }
 
         private function emptyRequest(): EmptyRequest

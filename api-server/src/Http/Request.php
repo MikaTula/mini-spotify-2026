@@ -19,6 +19,10 @@
 
         public ?string $token = null;
 
+        public ?string $role = null;
+
+        public ?string $jti = null;
+
         public function __construct(
             public readonly string $method,
             public readonly string $path,

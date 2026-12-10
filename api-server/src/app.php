@@ -5,9 +5,7 @@
     use App\Api\Controllers\AlbumController;
     use App\Api\Controllers\AuthController;
     use App\Api\Controllers\UserController;
-    use App\DataAccess\AlbumsRepository;
-    use App\DataAccess\FileSessionsRepository;
-    use App\DataAccess\FileUsersRepository;
+    use App\DataAccess\Provider\RepositoryType;
     use App\Http\Middleware\ActiveUserMiddleware;
     use App\Http\Middleware\AuthMiddleware;
     use App\Http\Middleware\IMiddleware;
@@ -17,16 +15,26 @@
     use App\Http\Routing\Router;
     use App\Mail\ActivationMail;
     use App\Mail\SmtpMailer;
+    use App\Service\AlbumService;
+    use App\Service\AuthService;
+    use App\Service\TokenService;
+    use App\Service\UserService;
     use App\Utils\RequestUtils;
+    use Dotenv\Dotenv;
 
-    $albumsRepository = new AlbumsRepository(dirname(__DIR__) . '/resources/input/albums.txt');
-    $usersRepository = new FileUsersRepository(dirname(__DIR__) . '/resources/input/users.txt');
-    $sessionsRepository = new FileSessionsRepository(dirname(__DIR__) . '/resources/input/sessions.txt');
+    Dotenv::createUnsafeImmutable(dirname(__DIR__))->safeLoad();
 
-    $activationMail = new ActivationMail(new SmtpMailer());
-    $albumController = new AlbumController($albumsRepository);
-    $authController = new AuthController($usersRepository, $sessionsRepository, $activationMail);
-    $userController = new UserController($usersRepository, $sessionsRepository, $activationMail);
+    $repositories = RepositoryType::fromEnv()->provider();
+    $albumsRepository = $repositories->albums();
+    $usersRepository = $repositories->users();
+    $tokenRepository = $repositories->tokens();
+
+    $tokenService = TokenService::fromEnv($tokenRepository);
+    $activationMail = new ActivationMail(SmtpMailer::fromEnv());
+    $userService = new UserService($usersRepository, $tokenService, $activationMail);
+    $albumController = new AlbumController(new AlbumService($albumsRepository));
+    $authController = new AuthController(new AuthService($userService, $tokenService));
+    $userController = new UserController($userService);
 
     $auth = [AuthMiddleware::class, ActiveUserMiddleware::class];
     $routes = [
@@ -40,6 +48,7 @@
         Route::createPost('/api/auth/login', [$authController, 'login']),
         Route::createGet('/api/auth/activate', [$authController, 'activate']),
         Route::createPost('/api/auth/logout', [$authController, 'logout'])->with($auth),
+        Route::createPost('/api/auth/revoke', [$authController, 'revoke'])->with($auth),
 
         Route::createGet('/api/users/all', [$userController, 'getUsers'])->with($auth),
         Route::createGet('/api/users/me', [$userController, 'getMe'])->with($auth),
@@ -60,8 +69,8 @@
 
     /** @var array<string, IMiddleware> $available */
     $available = [
-        AuthMiddleware::class => new AuthMiddleware($sessionsRepository),
-        ActiveUserMiddleware::class => new ActiveUserMiddleware($usersRepository),
+        AuthMiddleware::class => new AuthMiddleware($tokenService),
+        ActiveUserMiddleware::class => new ActiveUserMiddleware($userService),
     ];
 
     $middlewares = [];

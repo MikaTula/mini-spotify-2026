@@ -1,6 +1,7 @@
 <?php
 
-    use App\DataAccess\FileUsersRepository;
+    use App\DataAccess\Repositories\File\FileUsersRepository;
+    use App\Dto\UserDto;
     use PHPUnit\Framework\TestCase;
 
     class UsersRepositoryTest extends TestCase
@@ -25,11 +26,12 @@
         {
             $repo = new FileUsersRepository($this->file);
 
-            $created = $repo->post('ann@hello-docker.loc', 'hash', 'token-ann');
+            $created = $repo->post($this->draft('ann@hello-docker.loc', 'hash', 'token-ann'));
 
-            $this->assertEquals(1, $created['id']);
-            $this->assertEquals('ann@hello-docker.loc', $created['email']);
-            $this->assertFalse($created['active']);
+            $this->assertEquals(1, $created->id);
+            $this->assertEquals('ann@hello-docker.loc', $created->email);
+            $this->assertEquals('user', $created->role);
+            $this->assertFalse($created->active);
             $this->assertEquals($created, (new FileUsersRepository($this->file))->getById(1));
             $this->assertEquals($created, $repo->getByEmail('ann@hello-docker.loc'));
             $this->assertNull($repo->getByEmail('other@hello-docker.loc'));
@@ -39,21 +41,21 @@
         public function test_put_skips_null_fields()
         {
             $repo = new FileUsersRepository($this->file);
-            $repo->post('ann@hello-docker.loc', 'hash', 'token-ann');
+            $repo->post($this->draft('ann@hello-docker.loc', 'hash', 'token-ann'));
 
-            $updated = $repo->put(1, 'anna@hello-docker.loc', null);
+            $updated = $repo->put($this->draft('anna@hello-docker.loc', null, null, 1));
 
-            $this->assertEquals('anna@hello-docker.loc', $updated['email']);
-            $this->assertEquals('hash', $updated['passwordHash']);
+            $this->assertEquals('anna@hello-docker.loc', $updated->email);
+            $this->assertEquals('hash', $updated->passwordHash);
             $this->assertEquals($updated, (new FileUsersRepository($this->file))->getById(1));
-            $this->assertNull($repo->put(9, 'nope@hello-docker.loc', null));
+            $this->assertNull($repo->put($this->draft('nope@hello-docker.loc', null, null, 9)));
         }
 
         public function test_removeById()
         {
             $repo = new FileUsersRepository($this->file);
-            $repo->post('ann@hello-docker.loc', 'hash', 'token-ann');
-            $second = $repo->post('bob@hello-docker.loc', 'hash2', 'token-bob');
+            $repo->post($this->draft('ann@hello-docker.loc', 'hash', 'token-ann'));
+            $second = $repo->post($this->draft('bob@hello-docker.loc', 'hash2', 'token-bob'));
 
             $this->assertFalse($repo->removeById(9));
             $this->assertTrue($repo->removeById(1));
@@ -64,12 +66,23 @@
         public function test_activate_clears_the_token()
         {
             $repo = new FileUsersRepository($this->file);
-            $repo->post('ann@hello-docker.loc', 'hash', 'token-ann');
+            $repo->post($this->draft('ann@hello-docker.loc', 'hash', 'token-ann'));
 
             $activated = $repo->activate('token-ann');
 
-            $this->assertTrue($activated['active']);
-            $this->assertNull($activated['activationToken']);
+            $this->assertTrue($activated->active);
+            $this->assertNull($activated->activationToken);
             $this->assertNull($repo->activate('token-ann'));
+        }
+
+        private function draft(string $email, ?string $hash, ?string $token, ?int $id = null): UserDto
+        {
+            $user = new UserDto();
+            $user->id = $id;
+            $user->email = $email;
+            $user->passwordHash = $hash;
+            $user->activationToken = $token;
+
+            return $user;
         }
     }

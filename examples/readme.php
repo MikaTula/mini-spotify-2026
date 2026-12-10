@@ -25,7 +25,7 @@
         <tr><td><code>cm-gateway</code></td><td><code>mini-spotify-cm-gateway-1</code></td><td>Nginx 1.30.7</td><td>Принимает HTTP и отдаёт PHP в FPM</td></tr>
         <tr><td><code>cm-api-server</code></td><td><code>mini-spotify-cm-api-server-1</code></td><td>PHP 8.5.13-FPM</td><td>Код из <code>api-server</code></td></tr>
         <tr><td><code>cm-database</code></td><td><code>mini-spotify-cm-database-1</code></td><td>MySQL 9.7.4</td><td>База <code>cm_api_server</code></td></tr>
-        <tr><td><code>cm-redis</code></td><td><code>mini-spotify-cm-redis-1</code></td><td>Redis 8.10.3</td><td>Кэш и очереди</td></tr>
+        <tr><td><code>cm-redis</code></td><td><code>mini-spotify-cm-redis-1</code></td><td>Redis 8.10.3</td><td>Хранилище репозитория и счётчики примеров</td></tr>
         <tr><td><code>cm-phpmyadmin</code></td><td><code>mini-spotify-cm-phpmyadmin-1</code></td><td>phpMyAdmin 5.2.3</td><td>Веб-интерфейс MySQL</td></tr>
         <tr><td><code>cm-redis-commander</code></td><td><code>mini-spotify-cm-redis-commander-1</code></td><td>Redis Commander 0.9.1</td><td>Веб-интерфейс Redis, образ с GHCR</td></tr>
         <tr><td><code>cm-mailpit</code></td><td><code>mini-spotify-cm-mailpit-1</code></td><td>Mailpit 1.34.0</td><td>Перехватывает исходящую почту</td></tr>
@@ -102,7 +102,7 @@ npm run build</pre>
     <p>Nginx отдаёт результат как <a href="http://hello-docker.loc/docs/">http://hello-docker.loc/docs/</a>. Если шлюз уже работал до появления этого каталога, из <code>docker</code> один раз выполните <code>docker compose up -d cm-gateway</code>.</p>
 
     <h2>Composer</h2>
-    <p>Зависимости описаны в <code>api-server/composer.json</code> (PHP 8.5, <code>netresearch/jsonmapper</code> 4, PHPUnit 11, <code>chrome-php/chrome</code> 1.16, Guzzle 7). <code>composer.lock</code> с этим файлом совпадает. Composer стоит в контейнере API, каталог <code>api-server</code> смонтирован как рабочий.</p>
+    <p>Зависимости описаны в <code>api-server/composer.json</code>: PHP 8.5, <code>firebase/php-jwt</code> 7, <code>vlucas/phpdotenv</code> 5, <code>phpmailer/phpmailer</code> 7, <code>netresearch/jsonmapper</code> 4, Guzzle 7. В require-dev — PHPUnit 11 и <code>friendsofphp/php-cs-fixer</code> 3. <code>composer.lock</code> с этим файлом совпадает. Composer стоит в контейнере API, каталог <code>api-server</code> смонтирован как рабочий.</p>
 
     <h2>PHP CS Fixer</h2>
     <p>Стиль PHP в каталоге <code>api-server</code> задаёт <code>friendsofphp/php-cs-fixer</code>. Правила <code>@PER-CS</code> лежат в <code>api-server/.php-cs-fixer.dist.php</code>. Тело файла сдвинуто на 4 пробела: строка <code>&lt;?php</code> остаётся у левого края, <code>declare</code> и остальной код начинаются с отступа. Пакет ставится вместе с остальными зависимостями. Из каталога <code>api-server</code>:</p>

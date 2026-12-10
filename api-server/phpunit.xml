@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <phpunit bootstrap="vendor/autoload.php">
+    <php>
+        <env name="JWT_SECRET" value="phpunit-secret-at-least-32-characters" force="true"/>
+        <env name="JWT_TTL" value="3600" force="true"/>
+    </php>
     <testsuites>
         <testsuite name="Application Test Suite">
             <directory suffix="Test.php">./tests</directory>

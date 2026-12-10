@@ -17,32 +17,34 @@ paths:
       summary: Все альбомы
       responses:
         '200':
-          description: Альбомы из файла
+          description: Альбомы из выбранного хранилища
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties:
+                type: array
+                items:
                   $ref: '#/components/schemas/Album'
               example:
-                "1":
-                  id: 2
+                - id: 2
                   name: We Belong To Nobody
                   artistId: 1
                   year: 1970
                   ownerId: 1
-                "2":
-                  id: 3
+                - id: 3
                   name: test album MK1
                   artistId: 1
                   year: 2222
                   ownerId: 1
-                "3":
-                  id: 4
+                - id: 4
                   name: Test Album
                   artistId: 12
                   year: 1996
                   ownerId: 1
+                - id: 5
+                  name: test 222
+                  artistId: 3
+                  year: 1
+                  ownerId: 2
   /api/albums:
     get:
       tags: [Альбомы]
@@ -95,7 +97,7 @@ paths:
               required: [artistId, year, name]
               properties:
                 artistId:
-                  type: string
+                  type: integer
                 year:
                   type: integer
                 name:
@@ -115,7 +117,7 @@ paths:
                 year: 1990
                 ownerId: 1
         '400':
-          description: Ошибка валидации. Возвращается первое несработавшее правило. Поле ownerId из тела игнорируется, владелец берётся из токена
+          description: Ошибка валидации. Возвращается первое несработавшее правило. Поле ownerId из тела игнорируется, владелец берётся из токена. artistId обязателен, правило int на него не повешено
           content:
             application/json:
               schema:
@@ -154,15 +156,14 @@ paths:
                 id:
                   type: integer
                 artistId:
-                  type: string
+                  type: integer
                 year:
                   type: integer
                 name:
                   type: string
-                  maxLength: 20
       responses:
         '200':
-          description: Обновлённый альбом. Пустые поля не затирают записанные
+          description: Обновлённый альбом. Пустые поля не затирают записанные. На PUT валидатор проверяет только id, длина name не проверяется
           content:
             application/json:
               schema:
@@ -243,17 +244,16 @@ paths:
                   maxLength: 72
       responses:
         '201':
-          description: Пользователь создан, токен выдан, письмо отправлено. Пока email не подтверждён, запросы с токеном отвечают 403
+          description: Пользователь создан, письмо отправлено. Email сохранён в нижнем регистре. Токен не выдаётся, пока email не подтверждён и пользователь не войдёт
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthSession'
+                $ref: '#/components/schemas/User'
               example:
-                token: a1b2c3
-                user:
-                  id: 2
-                  email: ann@hello-docker.loc
-                  active: false
+                id: 2
+                email: ann@hello-docker.loc
+                active: false
+                role: user
         '400':
           description: Ошибка валидации
           content:
@@ -293,7 +293,7 @@ paths:
                   maxLength: 72
       responses:
         '200':
-          description: Новый токен. Прежний токен этого пользователя остаётся действительным
+          description: Новый JWT. Прежние jti этого пользователя остаются в хранилище токенов
           content:
             application/json:
               schema:
@@ -358,7 +358,7 @@ paths:
     post:
       tags: [Авторизация]
       operationId: logout
-      summary: Выход. Удаляет текущий токен
+      summary: Выход. Удаляет jti текущего JWT, остальные токены пользователя живы
       security:
         - bearerAuth: []
       responses:
@@ -368,6 +368,61 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/NeedActivation'
+  /api/auth/revoke:
+    post:
+      tags: [Авторизация]
+      operationId: revoke
+      summary: Отзыв токенов. Только admin. В теле ровно одно из userId или all=1
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                userId:
+                  type: integer
+                all:
+                  type: integer
+                  enum: [1]
+      responses:
+        '204':
+          description: Токены пользователя или все токены удалены
+        '400':
+          description: Нет ровно одного из userId и all=1, либо userId не целое
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              examples:
+                target:
+                  summary: Нет ровно одного поля
+                  value:
+                    message: Specify userId or all
+                userId:
+                  summary: userId не целое
+                  value:
+                    message: userId must be int
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Роль не admin или email не подтверждён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Forbidden
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such user
   /api/users/all:
     get:
       tags: [Пользователи]
@@ -429,7 +484,7 @@ paths:
                   maxLength: 72
       responses:
         '200':
-          description: Обновлённый пользователь. Пустые поля не затирают записанные. Смена email делает пользователя неактивным и отправляет новое письмо
+          description: Обновлённый пользователь. Пустые поля не затирают записанные. Email сохраняется в нижнем регистре. Смена email делает пользователя неактивным, отправляет новое письмо и удаляет все его JWT. Смена пароля удаляет остальные JWT и оставляет текущий
           content:
             application/json:
               schema:
@@ -504,6 +559,8 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+      bearerFormat: JWT
+      description: JWT HS256. Право на чужой альбом и отзыв токенов берётся из записи пользователя, claim role не используется
   parameters:
     AlbumId:
       name: id
@@ -527,7 +584,7 @@ components:
           example:
             message: No such album
     Unauthorized:
-      description: Нет заголовка Authorization или токен неизвестен
+      description: Нет заголовка Authorization, подпись JWT неверна, срок истёк, jti не числится живым или пользователя с userId из токена уже нет
       content:
         application/json:
           schema:
@@ -587,10 +644,14 @@ components:
           format: email
         active:
           type: boolean
+        role:
+          type: string
+          example: user
       example:
         id: 1
         email: demo@hello-docker.loc
         active: true
+        role: admin
     AuthSession:
       type: object
       required: [token, user]

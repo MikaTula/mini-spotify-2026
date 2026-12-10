@@ -1,8 +1,11 @@
 <?php
 
     use App\Api\Controllers\AlbumController;
-    use App\Api\Models\AlbumModel;
+    use App\Service\AlbumService;
+    use App\Dto\AlbumDto;
     use App\DataAccess\IAlbumsRepository;
+    use App\Dal\AlbumData;
+    use App\Dal\Helpers\Role;
     use App\Http\Middleware\AuthMiddleware;
     use App\Http\Middleware\MiddlewarePipeline;
     use App\Http\Middleware\ValidatorMiddleware;
@@ -17,17 +20,17 @@
     class AlbumApiTest extends TestCase
     {
         private array $albums = [
-            ['id' => 1, 'name' => 'Test Name 1', 'artistId' => 1, 'year' => 2002],
-            ['id' => 2, 'name' => 'Test Name 2', 'artistId' => 1, 'year' => 2024],
-            ['id' => 3, 'name' => 'Test Name 3', 'artistId' => 2, 'year' => 2024],
+            ['id' => 1, 'name' => 'Test Name 1', 'artistId' => 1, 'year' => 2002, 'ownerId' => 0],
+            ['id' => 2, 'name' => 'Test Name 2', 'artistId' => 1, 'year' => 2024, 'ownerId' => 0],
+            ['id' => 3, 'name' => 'Test Name 3', 'artistId' => 2, 'year' => 2024, 'ownerId' => 0],
         ];
 
         public function test_GetAll()
         {
             $mock = $this->createMock(IAlbumsRepository::class);
-            $mock->method('getAll')->willReturn($this->albums);
+            $mock->method('getAll')->willReturn($this->albumData());
 
-            $response = (new AlbumController($mock))->getAlbums();
+            $response = (new AlbumController(new AlbumService($mock)))->getAlbums();
 
             $this->assertEquals(200, $response->status);
             $this->assertEquals($this->albums, $response->body);
@@ -36,9 +39,9 @@
         public function test_GetById()
         {
             $mock = $this->createMock(IAlbumsRepository::class);
-            $mock->method('getById')->with(2)->willReturn($this->albums[1]);
+            $mock->method('getById')->with(2)->willReturn($this->albumData()[1]);
 
-            $response = (new AlbumController($mock))->getAlbum($this->request('GET', ['id' => '2']));
+            $response = (new AlbumController(new AlbumService($mock)))->getAlbum($this->request('GET', ['id' => '2']));
 
             $this->assertEquals(200, $response->status);
             $this->assertEquals($this->albums[1], $response->body);
@@ -49,7 +52,7 @@
             $mock = $this->createMock(IAlbumsRepository::class);
             $mock->method('getById')->with(10)->willReturn(null);
 
-            $response = (new AlbumController($mock))->getAlbum($this->request('GET', ['id' => '10']));
+            $response = (new AlbumController(new AlbumService($mock)))->getAlbum($this->request('GET', ['id' => '10']));
 
             $this->assertEquals(404, $response->status);
             $this->assertEquals('No such album', $response->body['message']);
@@ -58,10 +61,10 @@
         public function test_deleteAlbum()
         {
             $mock = $this->createMock(IAlbumsRepository::class);
-            $mock->method('getById')->with(2)->willReturn(['id' => 2, 'ownerId' => 7]);
+            $mock->method('getById')->with(2)->willReturn(new AlbumData(2, '', 0, 0, 7));
             $mock->expects($this->once())->method('removeById')->with(2)->willReturn(true);
 
-            $response = (new AlbumController($mock))->deleteAlbum($this->request('DELETE', ['id' => '2'], 7));
+            $response = (new AlbumController(new AlbumService($mock)))->deleteAlbum($this->request('DELETE', ['id' => '2'], 7));
 
             $this->assertEquals(204, $response->status);
             $this->assertNull($response->body);
@@ -73,7 +76,7 @@
             $mock->method('getById')->with(10)->willReturn(null);
             $mock->expects($this->never())->method('removeById');
 
-            $response = (new AlbumController($mock))->deleteAlbum($this->request('DELETE', ['id' => '10'], 7));
+            $response = (new AlbumController(new AlbumService($mock)))->deleteAlbum($this->request('DELETE', ['id' => '10'], 7));
 
             $this->assertEquals(404, $response->status);
             $this->assertEquals('No such album', $response->body['message']);
@@ -82,29 +85,40 @@
         public function test_deleteAlbum_forbidden()
         {
             $mock = $this->createMock(IAlbumsRepository::class);
-            $mock->method('getById')->with(2)->willReturn(['id' => 2, 'ownerId' => 1]);
+            $mock->method('getById')->with(2)->willReturn(new AlbumData(2, '', 0, 0, 1));
             $mock->expects($this->never())->method('removeById');
 
-            $response = (new AlbumController($mock))->deleteAlbum($this->request('DELETE', ['id' => '2'], 7));
+            $response = (new AlbumController(new AlbumService($mock)))->deleteAlbum($this->request('DELETE', ['id' => '2'], 7));
 
             $this->assertEquals(403, $response->status);
             $this->assertEquals('Not the album owner', $response->body['message']);
+        }
+
+        public function test_deleteAlbum_admin_is_not_the_owner()
+        {
+            $mock = $this->createMock(IAlbumsRepository::class);
+            $mock->method('getById')->with(2)->willReturn(new AlbumData(2, '', 0, 0, 1));
+            $mock->expects($this->once())->method('removeById')->with(2)->willReturn(true);
+
+            $response = (new AlbumController(new AlbumService($mock)))->deleteAlbum($this->request('DELETE', ['id' => '2'], 7, Role::ADMIN->value));
+
+            $this->assertEquals(204, $response->status);
         }
 
         public function test_putAlbum()
         {
             $updated = ['id' => 2, 'name' => 'New', 'artistId' => 1, 'year' => 2024, 'ownerId' => 7];
             $mock = $this->createMock(IAlbumsRepository::class);
-            $mock->method('getById')->with(2)->willReturn(['id' => 2, 'ownerId' => 7]);
-            $mock->method('put')->willReturnCallback(function (AlbumModel $model) use ($updated) {
+            $mock->method('getById')->with(2)->willReturn(new AlbumData(2, '', 0, 0, 7));
+            $mock->method('put')->willReturnCallback(function (AlbumDto $model) use ($updated) {
                 $this->assertEquals(2, $model->id);
                 $this->assertEquals('New', $model->name);
                 $this->assertNull($model->artistId);
 
-                return $updated;
+                return new AlbumData($updated['id'], $updated['name'], $updated['artistId'], $updated['year'], $updated['ownerId']);
             });
 
-            $response = (new AlbumController($mock))->putAlbum($this->request('PUT', ['id' => '2', 'name' => 'New'], 7));
+            $response = (new AlbumController(new AlbumService($mock)))->putAlbum($this->request('PUT', ['id' => '2', 'name' => 'New'], 7));
 
             $this->assertEquals(200, $response->status);
             $this->assertEquals($updated, $response->body);
@@ -116,7 +130,7 @@
             $mock->method('getById')->with(10)->willReturn(null);
             $mock->expects($this->never())->method('put');
 
-            $response = (new AlbumController($mock))->putAlbum($this->request('PUT', ['id' => '10', 'name' => 'New'], 7));
+            $response = (new AlbumController(new AlbumService($mock)))->putAlbum($this->request('PUT', ['id' => '10', 'name' => 'New'], 7));
 
             $this->assertEquals(404, $response->status);
             $this->assertEquals('No such album', $response->body['message']);
@@ -125,31 +139,43 @@
         public function test_putAlbum_forbidden()
         {
             $mock = $this->createMock(IAlbumsRepository::class);
-            $mock->method('getById')->with(2)->willReturn(['id' => 2, 'ownerId' => 1]);
+            $mock->method('getById')->with(2)->willReturn(new AlbumData(2, '', 0, 0, 1));
             $mock->expects($this->never())->method('put');
 
-            $response = (new AlbumController($mock))->putAlbum($this->request('PUT', ['id' => '2', 'name' => 'New'], 7));
+            $response = (new AlbumController(new AlbumService($mock)))->putAlbum($this->request('PUT', ['id' => '2', 'name' => 'New'], 7));
 
             $this->assertEquals(403, $response->status);
             $this->assertEquals('Not the album owner', $response->body['message']);
         }
 
+        public function test_putAlbum_admin_is_not_the_owner()
+        {
+            $updated = ['id' => 2, 'name' => 'New', 'artistId' => 1, 'year' => 2024, 'ownerId' => 1];
+            $mock = $this->createMock(IAlbumsRepository::class);
+            $mock->method('getById')->with(2)->willReturn(new AlbumData(2, '', 0, 0, 1));
+            $mock->expects($this->once())->method('put')->willReturn(
+                new AlbumData($updated['id'], $updated['name'], $updated['artistId'], $updated['year'], $updated['ownerId']),
+            );
+
+            $response = (new AlbumController(new AlbumService($mock)))->putAlbum($this->request('PUT', ['id' => '2', 'name' => 'New'], 7, Role::ADMIN->value));
+
+            $this->assertEquals(200, $response->status);
+            $this->assertEquals($updated, $response->body);
+        }
+
         public function test_postAlbum()
         {
             $mock = $this->createMock(IAlbumsRepository::class);
-            $mock->method('post')->willReturnCallback(function (AlbumModel $model, int $ownerId) {
+            $mock->method('post')->willReturnCallback(function (AlbumDto $model) {
                 $this->assertEquals('New', $model->name);
                 $this->assertEquals(3, $model->artistId);
                 $this->assertEquals(2020, $model->year);
-                $this->assertEquals(7, $ownerId);
+                $this->assertEquals(7, $model->ownerId);
 
-                return [
-                    'id' => 4, 'name' => $model->name, 'artistId' => $model->artistId, 'year' => $model->year,
-                    'ownerId' => $ownerId,
-                ];
+                return new AlbumData(4, (string) $model->name, (int) $model->artistId, (int) $model->year, (int) $model->ownerId);
             });
 
-            $response = (new AlbumController($mock))->postAlbum($this->request('POST', [
+            $response = (new AlbumController(new AlbumService($mock)))->postAlbum($this->request('POST', [
                 'name' => 'New', 'artistId' => '3', 'year' => '2020', 'ownerId' => '1',
             ], 7));
 
@@ -231,14 +257,30 @@
             $this->assertEquals([], Route::createGet('/api/albums', fn() => 'get')->getMiddlewares());
         }
 
-        private function request(string $method, array $params, ?int $userId = null): AlbumRequest
+        private function request(string $method, array $params, ?int $userId = null, ?string $role = null): AlbumRequest
         {
             $data = new stdClass();
             $data->params = $params;
 
             $request = new AlbumRequest($method, '/api/albums', $data);
             $request->userId = $userId;
+            $request->role = $role;
 
             return $request;
+        }
+
+        /** @return AlbumData[] */
+        private function albumData(): array
+        {
+            return array_map(
+                static fn(array $row): AlbumData => new AlbumData(
+                    $row['id'],
+                    $row['name'],
+                    $row['artistId'],
+                    $row['year'],
+                    $row['ownerId'],
+                ),
+                $this->albums,
+            );
         }
     }

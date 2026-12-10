@@ -4,21 +4,25 @@
 
     namespace App\DataAccess;
 
+    use App\Dal\UserData;
+    use App\Dto\UserDto;
+
     interface IUsersRepository
     {
+        /** @return UserData[] */
         public function getAll(): array;
 
-        public function getById(int $id): ?array;
+        public function getById(int $id): ?UserData;
 
-        public function getByEmail(string $email): ?array;
+        public function getByEmail(string $email): ?UserData;
 
-        public function post(string $email, string $passwordHash, string $activationToken): array;
+        public function post(UserDto $user): UserData;
 
-        public function put(int $id, ?string $email, ?string $passwordHash): ?array;
+        public function put(UserDto $user): ?UserData;
 
-        public function prepareActivation(int $id, string $token): ?array;
+        public function prepareActivation(UserDto $user): ?UserData;
 
-        public function activate(string $token): ?array;
+        public function activate(string $token): ?UserData;
 
         public function removeById(int $id): bool;
     }

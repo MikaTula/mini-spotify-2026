@@ -12,12 +12,20 @@
             return json_decode($ourData, true);
         }
 
-        public static function writeDataSource(string $fileName, mixed $data)
+        public static function writeDataSource(string $fileName, mixed $data): void
         {
             // make backup
             self::makeBackUp($fileName);
 
-            file_put_contents($fileName, json_encode($data));
+            $tmp = $fileName . '.tmp';
+            file_put_contents($tmp, json_encode($data));
+            // shortcut: Windows cannot replace an existing file via rename, unlink then rename
+            if (is_file($fileName) && !rename($tmp, $fileName)) {
+                unlink($fileName);
+                rename($tmp, $fileName);
+            } elseif (!is_file($fileName)) {
+                rename($tmp, $fileName);
+            }
         }
 
         private static function makeBackUp(string $fileName): void

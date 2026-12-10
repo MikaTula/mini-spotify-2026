@@ -2,14 +2,18 @@
 
     use App\Api\Controllers\AuthController;
     use App\Api\Controllers\UserController;
-    use App\DataAccess\FileSessionsRepository;
-    use App\DataAccess\FileUsersRepository;
+    use App\Auth\Jwt;
+    use App\DataAccess\Repositories\File\FileTokenRepository;
+    use App\DataAccess\Repositories\File\FileUsersRepository;
     use App\Http\Requests\EmptyRequest;
     use App\Http\Requests\LoginRequest;
     use App\Http\Requests\RegisterRequest;
     use App\Http\Requests\UserMeRequest;
     use App\Http\Requests\UserRequest;
     use App\Mail\ActivationMail;
+    use App\Service\AuthService;
+    use App\Service\TokenService;
+    use App\Service\UserService;
     use PHPUnit\Framework\TestCase;
 
     require_once __DIR__ . '/RecordingMailer.php';
@@ -18,11 +22,11 @@
     {
         private string $usersFile;
 
-        private string $sessionsFile;
+        private string $tokensFile;
 
         private FileUsersRepository $users;
 
-        private FileSessionsRepository $sessions;
+        private FileTokenRepository $tokens;
 
         private RecordingMailer $mailer;
 
@@ -33,20 +37,22 @@
         protected function setUp(): void
         {
             $this->usersFile = tempnam(sys_get_temp_dir(), 'users');
-            $this->sessionsFile = tempnam(sys_get_temp_dir(), 'sessions');
+            $this->tokensFile = tempnam(sys_get_temp_dir(), 'tokens');
             file_put_contents($this->usersFile, '[]');
-            file_put_contents($this->sessionsFile, '[]');
+            file_put_contents($this->tokensFile, '[]');
             $this->users = new FileUsersRepository($this->usersFile);
-            $this->sessions = new FileSessionsRepository($this->sessionsFile);
+            $this->tokens = new FileTokenRepository($this->tokensFile);
             $this->mailer = new RecordingMailer();
             $activationMail = new ActivationMail($this->mailer, 'http://hello-docker.loc');
-            $this->auth = new AuthController($this->users, $this->sessions, $activationMail);
-            $this->controller = new UserController($this->users, $this->sessions, $activationMail);
+            $tokenService = new TokenService($this->tokens, $this->jwt());
+            $userService = new UserService($this->users, $tokenService, $activationMail);
+            $this->auth = new AuthController(new AuthService($userService, $tokenService));
+            $this->controller = new UserController($userService);
         }
 
         protected function tearDown(): void
         {
-            foreach ([$this->usersFile, $this->sessionsFile] as $file) {
+            foreach ([$this->usersFile, $this->tokensFile] as $file) {
                 foreach (glob($file . '.*') ?: [] as $backup) {
                     unlink($backup);
                 }
@@ -64,11 +70,11 @@
             $card = $this->controller->getUser($this->userRequest(2));
 
             $this->assertEquals([
-                ['id' => 1, 'email' => 'ann@hello-docker.loc', 'active' => false],
-                ['id' => 2, 'email' => 'bob@hello-docker.loc', 'active' => false],
+                ['id' => 1, 'email' => 'ann@hello-docker.loc', 'active' => false, 'role' => 'user'],
+                ['id' => 2, 'email' => 'bob@hello-docker.loc', 'active' => false, 'role' => 'user'],
             ], $list->body);
-            $this->assertEquals(['id' => 1, 'email' => 'ann@hello-docker.loc', 'active' => false], $me->body);
-            $this->assertEquals(['id' => 2, 'email' => 'bob@hello-docker.loc', 'active' => false], $card->body);
+            $this->assertEquals(['id' => 1, 'email' => 'ann@hello-docker.loc', 'active' => false, 'role' => 'user'], $me->body);
+            $this->assertEquals(['id' => 2, 'email' => 'bob@hello-docker.loc', 'active' => false, 'role' => 'user'], $card->body);
             $this->assertArrayNotHasKey('passwordHash', $me->body);
 
             $missing = $this->controller->getUser($this->userRequest(9));
@@ -85,11 +91,11 @@
             $conflict = $this->controller->putMe($this->meRequest($ann['id'], ['email' => 'bob@hello-docker.loc']));
             $this->assertEquals(409, $conflict->status);
             $this->assertEquals('Email already taken', $conflict->body['message']);
-            $this->assertEquals('ann@hello-docker.loc', $this->users->getById(1)['email']);
+            $this->assertEquals('ann@hello-docker.loc', $this->users->getById(1)->email);
 
             $updated = $this->controller->putMe($this->meRequest($ann['id'], ['password' => 'next-secret']));
             $this->assertEquals(200, $updated->status);
-            $this->assertEquals(['id' => 1, 'email' => 'ann@hello-docker.loc', 'active' => true], $updated->body);
+            $this->assertEquals(['id' => 1, 'email' => 'ann@hello-docker.loc', 'active' => true, 'role' => 'user'], $updated->body);
             $this->assertArrayNotHasKey('passwordHash', $updated->body);
 
             $login = $this->auth->login($this->loginRequest('ann@hello-docker.loc', 'next-secret'));
@@ -106,8 +112,40 @@
 
             $this->assertEquals(204, $response->status);
             $this->assertNull((new FileUsersRepository($this->usersFile))->getById(1));
-            $storedSessions = json_decode(file_get_contents($this->sessionsFile), true);
-            $this->assertEquals([], $storedSessions);
+            $storedTokens = json_decode(file_get_contents($this->tokensFile), true);
+            $this->assertEquals([], $storedTokens);
+        }
+
+        public function test_password_change_keeps_only_the_current_jti()
+        {
+            $ann = $this->register('ann');
+            $this->activateLatest();
+            $first = $this->auth->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
+            $current = $this->auth->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
+            $currentJti = $this->jwt()->parse($current->body['token'])['jti'];
+
+            $request = $this->meRequest($ann['id'], ['password' => 'next-secret']);
+            $request->jti = $currentJti;
+            $updated = $this->controller->putMe($request);
+
+            $this->assertEquals(200, $updated->status);
+            $stored = new FileTokenRepository($this->tokensFile);
+            $this->assertNull($stored->getByJti($this->jwt()->parse($first->body['token'])['jti']));
+            $this->assertNotNull($stored->getByJti($currentJti));
+        }
+
+        public function test_email_change_removes_every_token()
+        {
+            $ann = $this->register('ann');
+            $this->activateLatest();
+            $this->auth->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
+            $this->auth->login($this->loginRequest('ann@hello-docker.loc', 'secret'));
+
+            $updated = $this->controller->putMe($this->meRequest($ann['id'], ['email' => 'ann2@hello-docker.loc']));
+
+            $this->assertEquals(200, $updated->status);
+            $this->assertFalse($updated->body['active']);
+            $this->assertEquals([], json_decode(file_get_contents($this->tokensFile), true));
         }
 
         private function register(string $login): array
@@ -118,7 +156,12 @@
                 $this->params(['email' => $login . '@hello-docker.loc', 'password' => 'secret']),
             ));
 
-            return $response->body['user'];
+            return $response->body;
+        }
+
+        private function jwt(): Jwt
+        {
+            return new Jwt((string) getenv('JWT_SECRET'), (int) getenv('JWT_TTL'));
         }
 
         private function loginRequest(string $email, string $password): LoginRequest

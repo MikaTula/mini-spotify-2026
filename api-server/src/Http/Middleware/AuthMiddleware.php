@@ -4,31 +4,43 @@
 
     namespace App\Http\Middleware;
 
-    use App\DataAccess\ISessionsRepository;
+    use App\Exception\JwtException;
     use App\Http\Request;
     use App\Http\Response;
     use App\Http\ResponseCode;
+    use App\Service\TokenService;
 
     readonly class AuthMiddleware implements IMiddleware
     {
-        public function __construct(private ISessionsRepository $sessions) {}
+        public function __construct(private TokenService $tokens) {}
 
         public function handle(Request $request, callable $next): Response
         {
-            $token = $this->bearerToken();
-            if ($token === null) {
-                return new Response(ResponseCode::Unauthorized->value, ['message' => 'Unauthorized']);
+            $headerToken = $this->bearerToken();
+            if ($headerToken === null) {
+                return $this->unauthorized();
             }
 
-            $session = $this->sessions->getByToken($token);
-            if ($session === null) {
-                return new Response(ResponseCode::Unauthorized->value, ['message' => 'Unauthorized']);
+            try {
+                $claims = $this->tokens->parse($headerToken);
+            } catch (JwtException) {
+                return $this->unauthorized();
             }
 
-            $request->userId = (int) $session['userId'];
-            $request->token = $token;
+            $stored = $this->tokens->getByJti($claims['jti']);
+            if ($stored === null || $stored->userId !== $claims['userId']) {
+                return $this->unauthorized();
+            }
+
+            $request->userId = $claims['userId'];
+            $request->jti = $claims['jti'];
 
             return $next($request);
+        }
+
+        private function unauthorized(): Response
+        {
+            return new Response(ResponseCode::Unauthorized->value, ['message' => 'Unauthorized']);
         }
 
         private function bearerToken(): ?string

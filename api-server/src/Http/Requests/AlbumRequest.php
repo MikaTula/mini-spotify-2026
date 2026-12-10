@@ -4,7 +4,7 @@
 
     namespace App\Http\Requests;
 
-    use App\Api\Models\AlbumModel;
+    use App\Dto\AlbumDto;
     use App\Http\Request;
     use JsonMapper;
 
@@ -29,8 +29,8 @@
             return [];
         }
 
-        public function getModel(): AlbumModel
+        public function getModel(): AlbumDto
         {
-            return (new JsonMapper())->map((object) $this->data->params, new AlbumModel());
+            return (new JsonMapper())->map((object) $this->data->params, new AlbumDto());
         }
     }

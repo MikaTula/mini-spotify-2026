@@ -11,7 +11,7 @@
 | `cm-gateway` | `mini-spotify-cm-gateway-1` | Nginx 1.30.7 | Принимает HTTP и отдаёт PHP в FPM |
 | `cm-api-server` | `mini-spotify-cm-api-server-1` | PHP 8.5.13-FPM | Код из `api-server` |
 | `cm-database` | `mini-spotify-cm-database-1` | MySQL 9.7.4 | База `cm_api_server` |
-| `cm-redis` | `mini-spotify-cm-redis-1` | Redis 8.10.3 | Кэш и очереди |
+| `cm-redis` | `mini-spotify-cm-redis-1` | Redis 8.10.3 | Хранилище репозитория и счётчики примеров |
 | `cm-phpmyadmin` | `mini-spotify-cm-phpmyadmin-1` | phpMyAdmin 5.2.3 | Веб-интерфейс MySQL |
 | `cm-redis-commander` | `mini-spotify-cm-redis-commander-1` | Redis Commander 0.9.1 | Веб-интерфейс Redis, образ с GHCR |
 | `cm-mailpit` | `mini-spotify-cm-mailpit-1` | Mailpit 1.34.0 | Перехватывает исходящую почту |
@@ -58,7 +58,7 @@ npm run build
 
 ## Первый запуск
 
-Сайт: http://hello-docker.loc/ — фронт-контроллер API альбомов (`api-server/index.php`). Что умеет приложение, описано в [PROJECT.md](PROJECT.md).
+Сайт: http://hello-docker.loc/ — фронт-контроллер API (`api-server/index.php`): альбомы, регистрация и пользователи. Что умеет приложение, описано в [PROJECT.md](PROJECT.md).
 
 Корень сайта — каталог `api-server`. Статика клиента доступна по http://hello-docker.loc/app/ и берётся из каталога `api-client`. Если файла нет, Nginx отдаёт `api-client/index.html`.
 
@@ -134,7 +134,7 @@ Xdebug включён в режиме `debug` и стартует по триг�
 
 ## Composer
 
-Зависимости описаны в `api-server/composer.json` (PHP 8.5, `netresearch/jsonmapper` 4, PHPUnit 11, `chrome-php/chrome` 1.16, Guzzle 7). `composer.lock` с этим файлом совпадает. Composer стоит в контейнере API, каталог `api-server` смонтирован как рабочий. После первой сборки образа пакеты ставятся так:
+Зависимости описаны в `api-server/composer.json`: PHP 8.5, `firebase/php-jwt` 7, `vlucas/phpdotenv` 5, `phpmailer/phpmailer` 7, `netresearch/jsonmapper` 4, Guzzle 7. В require-dev — PHPUnit 11 и `friendsofphp/php-cs-fixer` 3. `composer.lock` с этим файлом совпадает. Composer стоит в контейнере API, каталог `api-server` смонтирован как рабочий. После первой сборки образа пакеты ставятся так:
 
 ```bash
 docker compose exec cm-api-server composer install
