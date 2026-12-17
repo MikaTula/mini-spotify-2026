@@ -5,6 +5,7 @@
     namespace App\Http;
 
     use App\Http\Validators\EmailValidator;
+    use App\Http\Validators\IdsValidator;
     use App\Http\Validators\IntValidator;
     use App\Http\Validators\MaxLengthValidator;
     use App\Http\Validators\MinLengthValidator;
@@ -54,6 +55,13 @@
                             }
                             break;
 
+                        case 'ids':
+                            if (!(new IdsValidator())->isValid($field, $this->data->params)) {
+                                $this->validationMessages[$field] = 'Field must be ids';
+                                return false;
+                            }
+                            break;
+
                         case 'email':
                             if (!(new EmailValidator())->isValid($field, $this->data->params)) {
                                 $this->validationMessages[$field] = 'Field must be email';
@@ -81,5 +89,19 @@
             }
 
             return true;
+        }
+
+        /** @return array<string, mixed> */
+        protected function paramsForMapper(): array
+        {
+            $params = $this->data->params;
+            if (array_key_exists('singerIds', $params)) {
+                $ids = IdsValidator::parse($params['singerIds']);
+                if ($ids !== null) {
+                    $params['singerIds'] = $ids;
+                }
+            }
+
+            return $params;
         }
     }

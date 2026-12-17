@@ -50,7 +50,7 @@
             $row = $this->mapper->toRow(new UserData(0, (string) $user->email, (string) $user->passwordHash, false, (string) $user->activationToken, Role::USER->value));
             $statement = $this->pdo->prepare(
                 'INSERT INTO users (email, password_hash, active, activation_token, role)
-                         VALUES (:email, :password_hash, :active, :activation_token, :role)',
+                             VALUES (:email, :password_hash, :active, :activation_token, :role)',
             );
             $statement->execute([
                 'email' => $row['email'],

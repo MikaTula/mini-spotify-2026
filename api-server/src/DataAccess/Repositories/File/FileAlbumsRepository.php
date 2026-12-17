@@ -61,9 +61,9 @@
                     $updated = new AlbumData(
                         $stored->id,
                         $album->name ?? $stored->name,
-                        $album->artistId ?? $stored->artistId,
                         $album->year ?? $stored->year,
                         $stored->ownerId,
+                        DataUtils::uniqueIds($album->singerIds ?? $stored->singerIds),
                     );
                     $this->albums[$key] = $updated;
                     $this->write();
@@ -80,9 +80,9 @@
             $created = new AlbumData(
                 $this->albums === [] ? 1 : $this->albums[array_key_last($this->albums)]->id + 1,
                 (string) $album->name,
-                (int) $album->artistId,
                 (int) $album->year,
                 (int) $album->ownerId,
+                DataUtils::uniqueIds($album->singerIds ?? []),
             );
             $this->albums[] = $created;
             $this->write();

@@ -7,6 +7,10 @@ servers:
 tags:
   - name: Альбомы
     description: Чтение открыто, запись только у владельца
+  - name: Песни
+    description: Чтение открыто, запись только у владельца. Песня может быть без альбома
+  - name: Исполнители
+    description: Общий каталог без владельца. Чтение открыто, запись у любого активного пользователя
   - name: Авторизация
   - name: Пользователи
 paths:
@@ -27,24 +31,24 @@ paths:
               example:
                 - id: 2
                   name: We Belong To Nobody
-                  artistId: 1
                   year: 1970
                   ownerId: 1
+                  singerIds: [1]
                 - id: 3
                   name: test album MK1
-                  artistId: 1
                   year: 2222
                   ownerId: 1
+                  singerIds: []
                 - id: 4
                   name: Test Album
-                  artistId: 12
                   year: 1996
                   ownerId: 1
+                  singerIds: [12]
                 - id: 5
                   name: test 222
-                  artistId: 3
                   year: 1
                   ownerId: 2
+                  singerIds: [3]
   /api/albums:
     get:
       tags: [Альбомы]
@@ -62,9 +66,9 @@ paths:
               example:
                 id: 2
                 name: We Belong To Nobody
-                artistId: 1
                 year: 1970
                 ownerId: 1
+                singerIds: [1]
         '400':
           description: Ошибка валидации
           content:
@@ -94,15 +98,15 @@ paths:
           application/x-www-form-urlencoded:
             schema:
               type: object
-              required: [artistId, year, name]
+              required: [year, name]
               properties:
-                artistId:
-                  type: integer
                 year:
                   type: integer
                 name:
                   type: string
                   maxLength: 20
+                singerIds:
+                  $ref: '#/components/schemas/SingerIdList'
       responses:
         '201':
           description: Созданный альбом. id назначает сервер
@@ -113,20 +117,24 @@ paths:
               example:
                 id: 5
                 name: Example
-                artistId: 1
                 year: 1990
                 ownerId: 1
+                singerIds: [1]
         '400':
-          description: Ошибка валидации. Возвращается первое несработавшее правило. Поле ownerId из тела игнорируется, владелец берётся из токена. artistId обязателен, правило int на него не повешено
+          description: Ошибка валидации. Возвращается первое несработавшее правило. Поле ownerId из тела игнорируется, владелец берётся из токена. singerIds необязателен, нет поля — пустой список
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FieldErrors'
               examples:
                 required:
-                  summary: Нет artistId
+                  summary: Нет name
                   value:
-                    artistId: Field is required
+                    name: Field is required
+                singerIds:
+                  summary: singerIds не список целых
+                  value:
+                    singerIds: Field must be ids
                 year:
                   summary: year не целое
                   value:
@@ -139,6 +147,14 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/NeedActivation'
+        '404':
+          description: Неизвестный исполнитель в непустом singerIds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such singer
     put:
       tags: [Альбомы]
       operationId: putAlbum
@@ -155,15 +171,15 @@ paths:
               properties:
                 id:
                   type: integer
-                artistId:
-                  type: integer
                 year:
                   type: integer
                 name:
                   type: string
+                singerIds:
+                  $ref: '#/components/schemas/SingerIdList'
       responses:
         '200':
-          description: Обновлённый альбом. Пустые поля не затирают записанные. На PUT валидатор проверяет только id, длина name не проверяется
+          description: Обновлённый альбом. Пустые поля не затирают записанные. Нет singerIds — список остаётся, пустой singerIds очищает исполнителей. На PUT валидатор проверяет id и формат singerIds, длина name не проверяется
           content:
             application/json:
               schema:
@@ -171,9 +187,9 @@ paths:
               example:
                 id: 5
                 name: Example two
-                artistId: 1
                 year: 1990
                 ownerId: 1
+                singerIds: []
         '400':
           description: Ошибка валидации
           content:
@@ -187,11 +203,24 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          description: Нет альбома или неизвестный исполнитель
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              examples:
+                album:
+                  summary: Нет альбома
+                  value:
+                    message: No such album
+                singer:
+                  summary: Нет исполнителя
+                  value:
+                    message: No such singer
     delete:
       tags: [Альбомы]
       operationId: deleteAlbum
-      summary: Удаление альбома
+      summary: Удаление альбома. Песни остаются, их albumId становится null, singerIds песен не меняются
       security:
         - bearerAuth: []
       requestBody:
@@ -221,6 +250,596 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/songs/all:
+    get:
+      tags: [Песни]
+      operationId: getSongs
+      summary: Все песни
+      responses:
+        '200':
+          description: Песни из выбранного хранилища. albumId — число или null, singerIds может быть пустым
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Song'
+              example:
+                - id: 1
+                  name: We Belong
+                  albumId: 2
+                  ownerId: 1
+                  singerIds: [1]
+                - id: 2
+                  name: No Album
+                  albumId: null
+                  ownerId: 1
+                  singerIds: [12]
+                - id: 3
+                  name: No Singers
+                  albumId: 5
+                  ownerId: 2
+                  singerIds: []
+  /api/songs:
+    get:
+      tags: [Песни]
+      operationId: getSong
+      summary: Песня по id
+      parameters:
+        - $ref: '#/components/parameters/AlbumId'
+      responses:
+        '200':
+          description: Песня
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Song'
+              example:
+                id: 2
+                name: No Album
+                albumId: null
+                ownerId: 1
+                singerIds: [12]
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              examples:
+                required:
+                  summary: Нет id
+                  value:
+                    id: Field is required
+                notInt:
+                  summary: id не целое
+                  value:
+                    id: Field must be int
+        '404':
+          description: Песня не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such song
+    post:
+      tags: [Песни]
+      operationId: postSong
+      summary: Новая песня
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                albumId:
+                  type: integer
+                  description: Нет поля — песня без альбома. Неизвестный положительный id — 404 No such album
+                singerIds:
+                  $ref: '#/components/schemas/SingerIdList'
+      responses:
+        '201':
+          description: Созданная песня. ownerId берётся из токена. Исполнители не копируются с альбома
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Song'
+              example:
+                id: 4
+                name: Example
+                albumId: null
+                ownerId: 1
+                singerIds: []
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NeedActivation'
+        '404':
+          description: Нет альбома или исполнителя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              examples:
+                album:
+                  summary: Нет альбома
+                  value:
+                    message: No such album
+                singer:
+                  summary: Нет исполнителя
+                  value:
+                    message: No such singer
+    put:
+      tags: [Песни]
+      operationId: putSong
+      summary: Обновление песни
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                name:
+                  type: string
+                albumId:
+                  type: integer
+                  description: Нет поля — альбом не меняется. 0 отвязывает песню, в хранилище пишется null. Положительный id должен существовать
+                singerIds:
+                  $ref: '#/components/schemas/SingerIdList'
+      responses:
+        '200':
+          description: Обновлённая песня. Нет singerIds — список остаётся, пустой singerIds очищает исполнителей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Song'
+              example:
+                id: 1
+                name: We Belong
+                albumId: null
+                ownerId: 1
+                singerIds: []
+        '400':
+          description: Ошибка валидации. Проверяются id и, если поле пришло, albumId и singerIds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              examples:
+                id:
+                  summary: Нет id
+                  value:
+                    id: Field is required
+                albumId:
+                  summary: albumId не целое
+                  value:
+                    albumId: Field must be int
+                singerIds:
+                  summary: singerIds не список целых
+                  value:
+                    singerIds: Field must be ids
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Нет песни, альбома или исполнителя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such song
+    delete:
+      tags: [Песни]
+      operationId: deleteSong
+      summary: Удаление песни, её связей с исполнителями и файла песни, если он был
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '204':
+          description: Песня удалена. Вместе с ней снимаются связи с исполнителями и удаляется файл песни, если он был
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Песня не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such song
+  /api/songs/file:
+    post:
+      tags: [Песни]
+      operationId: postSongFile
+      summary: Файл песни, один на песню
+      description: Только заголовок Authorization. Query-параметр get_token не читается и в заголовок не копируется
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [id, file]
+              properties:
+                id:
+                  type: integer
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Метаданные без path. Повторная загрузка заменяет файл
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SongFile'
+              example:
+                songId: 1
+                name: track.mp3
+                size: 6
+                createdAt: "2026-12-17 12:00:00"
+        '400':
+          description: Нет или нецелое id — объект по полям. Нет файла — File is required
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/FieldErrors'
+                  - $ref: '#/components/schemas/ErrorMessage'
+              examples:
+                id:
+                  summary: Нет id
+                  value:
+                    id: Field is required
+                file:
+                  summary: Нет файла
+                  value:
+                    message: File is required
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Нет песни
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such song
+    get:
+      tags: [Песни]
+      operationId: getSongFile
+      summary: Скачивание файла песни
+      description: Нужны JWT и активный пользователь. Непустой query get_token копируется в Authorization Bearer, только если заголовка ещё нет. Уже заданный Authorization не затирается
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AlbumId'
+        - in: query
+          name: get_token
+          required: false
+          schema:
+            type: string
+          description: Непустой JWT. Копируется в Authorization Bearer, только если заголовка ещё нет
+        - in: header
+          name: Range
+          required: false
+          schema:
+            type: string
+          description: Один диапазон bytes=start-end, bytes=start- или bytes=-suffix. Без Range — 200, один диапазон — 206, битый или несколько — 416
+      responses:
+        '200':
+          description: Весь файл, заголовка Range нет. Content-Type по содержимому, Content-Disposition attachment, Accept-Ranges bytes
+        '206':
+          description: Один диапазон bytes. Content-Range bytes start-end/size
+        '400':
+          description: Ошибка валидации id. Проверка идёт после авторизации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NeedActivation'
+        '404':
+          description: Нет файла
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such file
+        '416':
+          description: Диапазон битый или их несколько
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Range not satisfiable
+  /api/songs/stream:
+    get:
+      tags: [Песни]
+      operationId: getSongStream
+      summary: Поток файла песни
+      description: Нужны JWT и активный пользователь. Непустой query get_token копируется в Authorization Bearer, только если заголовка ещё нет. Уже заданный Authorization не затирается
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AlbumId'
+        - in: query
+          name: get_token
+          required: false
+          schema:
+            type: string
+          description: Непустой JWT. Копируется в Authorization Bearer, только если заголовка ещё нет
+        - in: header
+          name: Range
+          required: false
+          schema:
+            type: string
+          description: Один диапазон bytes=start-end, bytes=start- или bytes=-suffix. Без Range — 200, один диапазон — 206, битый или несколько — 416
+      responses:
+        '200':
+          description: Весь файл, заголовка Range нет. Content-Disposition inline, MIME от содержимого
+        '206':
+          description: Один диапазон bytes, те же правила Range, что у скачивания
+        '400':
+          description: Ошибка валидации id. Проверка идёт после авторизации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NeedActivation'
+        '404':
+          description: Нет файла
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such file
+        '416':
+          description: Диапазон битый или их несколько
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Range not satisfiable
+  /api/singers/all:
+    get:
+      tags: [Исполнители]
+      operationId: getSingers
+      summary: Все исполнители
+      responses:
+        '200':
+          description: Общий каталог, без владельца
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Singer'
+              example:
+                - id: 1
+                  name: Singer 1
+                - id: 3
+                  name: Singer 3
+                - id: 12
+                  name: Singer 12
+  /api/singers:
+    get:
+      tags: [Исполнители]
+      operationId: getSinger
+      summary: Исполнитель по id
+      parameters:
+        - $ref: '#/components/parameters/AlbumId'
+      responses:
+        '200':
+          description: Исполнитель
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Singer'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '404':
+          description: Исполнитель не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such singer
+    post:
+      tags: [Исполнители]
+      operationId: postSinger
+      summary: Новый исполнитель. Любой активный пользователь
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+      responses:
+        '201':
+          description: Созданный исполнитель
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Singer'
+              example:
+                id: 13
+                name: Example
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NeedActivation'
+    put:
+      tags: [Исполнители]
+      operationId: putSinger
+      summary: Обновление исполнителя. Пустое name не затирает записанное
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Обновлённый исполнитель
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Singer'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NeedActivation'
+        '404':
+          description: Исполнитель не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such singer
+    delete:
+      tags: [Исполнители]
+      operationId: deleteSinger
+      summary: Удаление исполнителя. Если id ещё есть в singerIds альбома или песни — 409, списки не чистятся
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        '204':
+          description: Исполнитель удалён
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldErrors'
+              example:
+                id: Field is required
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/NeedActivation'
+        '404':
+          description: Исполнитель не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: No such singer
+        '409':
+          description: Исполнитель ещё указан у альбома или песни
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+              example:
+                message: Singer is in use
   /api/auth/register:
     post:
       tags: [Авторизация]
@@ -560,7 +1179,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT HS256. Право на чужой альбом и отзыв токенов берётся из записи пользователя, claim role не используется
+      description: JWT HS256. Право на чужой альбом или песню и отзыв токенов берётся из записи пользователя, claim role не используется
   parameters:
     AlbumId:
       name: id
@@ -592,16 +1211,20 @@ components:
           example:
             message: Unauthorized
     Forbidden:
-      description: Чужой альбом или email ещё не подтверждён
+      description: Чужой альбом или песня, либо email ещё не подтверждён. Роль admin меняет, удаляет и загружает файл чужих
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorMessage'
           examples:
-            owner:
+            album:
               summary: Чужой альбом
               value:
                 message: Not the album owner
+            song:
+              summary: Чужая песня
+              value:
+                message: Not the song owner
             inactive:
               summary: Email не подтверждён
               value:
@@ -622,18 +1245,72 @@ components:
           type: integer
         name:
           type: string
-        artistId:
-          type: integer
         year:
           type: integer
         ownerId:
           type: integer
+        singerIds:
+          type: array
+          items:
+            type: integer
       example:
         id: 2
         name: We Belong To Nobody
-        artistId: 1
         year: 1970
         ownerId: 1
+        singerIds: [1]
+    SongFile:
+      type: object
+      properties:
+        songId:
+          type: integer
+        name:
+          type: string
+        size:
+          type: integer
+        createdAt:
+          type: string
+      example:
+        songId: 1
+        name: track.mp3
+        size: 6
+        createdAt: "2026-12-17 12:00:00"
+    Song:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        albumId:
+          type: integer
+          nullable: true
+        ownerId:
+          type: integer
+        singerIds:
+          type: array
+          items:
+            type: integer
+      example:
+        id: 1
+        name: We Belong
+        albumId: 2
+        ownerId: 1
+        singerIds: [1]
+    Singer:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          maxLength: 80
+      example:
+        id: 1
+        name: Singer 1
+    SingerIdList:
+      type: string
+      description: Id через запятую (`1,3`) или повторяющееся поле singerIds[]. Пустая строка и пустой массив — пустой список. Нет поля при создании — пустой список, при обновлении список не меняется. Повторы схлопываются.
     User:
       type: object
       properties:

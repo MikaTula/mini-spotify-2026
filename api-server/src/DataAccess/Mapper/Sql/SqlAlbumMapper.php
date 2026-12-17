@@ -14,9 +14,9 @@
             return new AlbumData(
                 (int) $row['id'],
                 (string) $row['name'],
-                (int) $row['artist_id'],
                 (int) $row['year'],
                 (int) $row['owner_id'],
+                array_map(intval(...), $row['singer_ids'] ?? []),
             );
         }
 
@@ -25,7 +25,6 @@
             return [
                 'id' => $album->id,
                 'name' => $album->name,
-                'artist_id' => $album->artistId,
                 'year' => $album->year,
                 'owner_id' => $album->ownerId,
             ];

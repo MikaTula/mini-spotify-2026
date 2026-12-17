@@ -5,10 +5,19 @@
     namespace App\DataAccess\Provider;
 
     use App\DataAccess\Repositories\File\FileAlbumsRepository;
+    use App\DataAccess\Repositories\File\FileSingersRepository;
+    use App\DataAccess\Repositories\File\FileSongFilesRepository;
+    use App\DataAccess\Repositories\File\FileSongsRepository;
     use App\DataAccess\Repositories\File\FileTokenRepository;
     use App\DataAccess\Repositories\File\FileUsersRepository;
     use App\DataAccess\IAlbumsRepository;
+    use App\DataAccess\ISingersRepository;
+    use App\DataAccess\ISongFilesRepository;
+    use App\DataAccess\ISongsRepository;
     use App\DataAccess\Mapper\File\FileAlbumMapper;
+    use App\DataAccess\Mapper\File\FileSingerMapper;
+    use App\DataAccess\Mapper\File\FileSongFileMapper;
+    use App\DataAccess\Mapper\File\FileSongMapper;
     use App\DataAccess\Mapper\File\FileTokenMapper;
     use App\DataAccess\Mapper\File\FileUserMapper;
     use App\DataAccess\ITokenRepository;
@@ -26,6 +35,21 @@
         public function albums(): IAlbumsRepository
         {
             return new FileAlbumsRepository($this->directory . '/albums.txt', new FileAlbumMapper());
+        }
+
+        public function songs(): ISongsRepository
+        {
+            return new FileSongsRepository($this->directory . '/songs.txt', new FileSongMapper());
+        }
+
+        public function songFiles(): ISongFilesRepository
+        {
+            return new FileSongFilesRepository($this->directory . '/song_files.txt', new FileSongFileMapper());
+        }
+
+        public function singers(): ISingersRepository
+        {
+            return new FileSingersRepository($this->directory . '/singers.txt', new FileSingerMapper());
         }
 
         public function users(): IUsersRepository

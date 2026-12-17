@@ -12,6 +12,23 @@
             return json_decode($ourData, true);
         }
 
+        /**
+         * @param array<int, mixed> $ids
+         * @return int[]
+         */
+        public static function uniqueIds(array $ids): array
+        {
+            $unique = [];
+            foreach ($ids as $id) {
+                $id = (int) $id;
+                if (!in_array($id, $unique, true)) {
+                    $unique[] = $id;
+                }
+            }
+
+            return $unique;
+        }
+
         public static function writeDataSource(string $fileName, mixed $data): void
         {
             // make backup

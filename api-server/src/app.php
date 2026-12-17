@@ -4,10 +4,13 @@
 
     use App\Api\Controllers\AlbumController;
     use App\Api\Controllers\AuthController;
+    use App\Api\Controllers\SingerController;
+    use App\Api\Controllers\SongController;
     use App\Api\Controllers\UserController;
     use App\DataAccess\Provider\RepositoryType;
     use App\Http\Middleware\ActiveUserMiddleware;
     use App\Http\Middleware\AuthMiddleware;
+    use App\Http\Middleware\GetTokenMiddleware;
     use App\Http\Middleware\IMiddleware;
     use App\Http\Middleware\MiddlewarePipeline;
     use App\Http\Middleware\ValidatorMiddleware;
@@ -17,6 +20,9 @@
     use App\Mail\SmtpMailer;
     use App\Service\AlbumService;
     use App\Service\AuthService;
+    use App\Service\SingerService;
+    use App\Service\SongFileService;
+    use App\Service\SongService;
     use App\Service\TokenService;
     use App\Service\UserService;
     use App\Utils\RequestUtils;
@@ -26,23 +32,47 @@
 
     $repositories = RepositoryType::fromEnv()->provider();
     $albumsRepository = $repositories->albums();
+    $songsRepository = $repositories->songs();
+    $singersRepository = $repositories->singers();
     $usersRepository = $repositories->users();
     $tokenRepository = $repositories->tokens();
 
     $tokenService = TokenService::fromEnv($tokenRepository);
     $activationMail = new ActivationMail(SmtpMailer::fromEnv());
     $userService = new UserService($usersRepository, $tokenService, $activationMail);
-    $albumController = new AlbumController(new AlbumService($albumsRepository));
+    $albumController = new AlbumController(new AlbumService($albumsRepository, $songsRepository, $singersRepository));
+    $songFiles = new SongFileService($songsRepository, $repositories->songFiles(), dirname(__DIR__) . '/storage');
+    $songController = new SongController(
+        new SongService($songsRepository, $albumsRepository, $singersRepository, $songFiles),
+        $songFiles,
+    );
+    $singerController = new SingerController(new SingerService($singersRepository, $albumsRepository, $songsRepository));
     $authController = new AuthController(new AuthService($userService, $tokenService));
     $userController = new UserController($userService);
 
     $auth = [AuthMiddleware::class, ActiveUserMiddleware::class];
+    $mediaAuth = [GetTokenMiddleware::class, AuthMiddleware::class, ActiveUserMiddleware::class];
     $routes = [
         Route::createGet('/api/albums', [$albumController, 'getAlbum']),
         Route::createGet('/api/albums/all', [$albumController, 'getAlbums']),
         Route::createDelete('/api/albums', [$albumController, 'deleteAlbum'])->with($auth),
         Route::createPut('/api/albums', [$albumController, 'putAlbum'])->with($auth),
         Route::createPost('/api/albums', [$albumController, 'postAlbum'])->with($auth),
+
+        Route::createGet('/api/songs/file', [$songController, 'getFile'])->with($mediaAuth),
+        Route::createGet('/api/songs/stream', [$songController, 'getStream'])->with($mediaAuth),
+        Route::createPost('/api/songs/file', [$songController, 'postFile'])->with($auth),
+        Route::createGet('/api/songs', [$songController, 'getSong']),
+        Route::createGet('/api/songs/all', [$songController, 'getSongs']),
+        Route::createDelete('/api/songs', [$songController, 'deleteSong'])->with($auth),
+        Route::createPut('/api/songs', [$songController, 'putSong'])->with($auth),
+        Route::createPost('/api/songs', [$songController, 'postSong'])->with($auth),
+
+        Route::createGet('/api/singers', [$singerController, 'getSinger']),
+        Route::createGet('/api/singers/all', [$singerController, 'getSingers']),
+        Route::createDelete('/api/singers', [$singerController, 'deleteSinger'])->with($auth),
+        Route::createPut('/api/singers', [$singerController, 'putSinger'])->with($auth),
+        Route::createPost('/api/singers', [$singerController, 'postSinger'])->with($auth),
 
         Route::createPost('/api/auth/register', [$authController, 'register']),
         Route::createPost('/api/auth/login', [$authController, 'login']),
@@ -69,6 +99,7 @@
 
     /** @var array<string, IMiddleware> $available */
     $available = [
+        GetTokenMiddleware::class => new GetTokenMiddleware(),
         AuthMiddleware::class => new AuthMiddleware($tokenService),
         ActiveUserMiddleware::class => new ActiveUserMiddleware($userService),
     ];
@@ -95,6 +126,14 @@
     $response = $middlewaresPipeline->handle($request, $route->getHandler());
 
     http_response_code($response->status);
+    foreach ($response->headers as $name => $value) {
+        header($name . ': ' . $value);
+    }
+    if ($response->file !== null) {
+        $response->file->send();
+
+        return;
+    }
 
     if ($response->status !== 204 && $response->body !== null) {
         header('Content-Type: application/json');

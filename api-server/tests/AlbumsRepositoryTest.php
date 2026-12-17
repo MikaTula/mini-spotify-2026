@@ -12,8 +12,8 @@
         private string $file;
 
         private array $albums = [
-            ['id' => 1, 'name' => 'A', 'artistId' => 1, 'year' => 2001, 'ownerId' => 1],
-            ['id' => 2, 'name' => 'B', 'artistId' => 1, 'year' => 2002, 'ownerId' => 1],
+            ['id' => 1, 'name' => 'A', 'year' => 2001, 'ownerId' => 1, 'singerIds' => [1]],
+            ['id' => 2, 'name' => 'B', 'year' => 2002, 'ownerId' => 1, 'singerIds' => []],
         ];
 
         protected function setUp(): void
@@ -38,7 +38,9 @@
                 static fn(AlbumData $album): array => $album->toArray(),
                 $repo->getAll(),
             ));
+            $this->assertArrayNotHasKey('artistId', $repo->getById(1)->toArray());
             $this->assertEquals($this->albums[1], $repo->getById(2)->toArray());
+            $this->assertSame([], $repo->getById(2)->singerIds);
             $this->assertNull($repo->getById(10));
         }
 
@@ -47,17 +49,28 @@
             $repo = new FileAlbumsRepository($this->file);
             $model = new AlbumDto();
             $model->name = 'New';
-            $model->artistId = 5;
+            $model->singerIds = [5, 5, 1];
             $model->year = 1999;
             $model->ownerId = 7;
 
             $created = $repo->post($model);
 
             $this->assertEquals([
-                'id' => 3, 'name' => 'New', 'artistId' => 5, 'year' => 1999, 'ownerId' => 7,
+                'id' => 3, 'name' => 'New', 'year' => 1999, 'ownerId' => 7, 'singerIds' => [5, 1],
             ], $created->toArray());
             $this->assertEquals($created, (new FileAlbumsRepository($this->file))->getById(3));
             $this->assertCount(1, glob($this->file . '.*') ?: []);
+        }
+
+        public function test_post_missing_singerIds_stores_an_empty_list()
+        {
+            $repo = new FileAlbumsRepository($this->file);
+            $model = new AlbumDto();
+            $model->name = 'New';
+            $model->year = 1999;
+            $model->ownerId = 7;
+
+            $this->assertSame([], $repo->post($model)->singerIds);
         }
 
         public function test_put_skips_null_fields_and_missing_id()
@@ -71,7 +84,7 @@
             $updated = $repo->put($model);
 
             $this->assertEquals('Renamed', $updated->name);
-            $this->assertEquals(1, $updated->artistId);
+            $this->assertEquals([1], $updated->singerIds);
             $this->assertEquals(2001, $updated->year);
             $this->assertEquals(1, $updated->ownerId);
             $this->assertEquals($updated, (new FileAlbumsRepository($this->file))->getById(1));
@@ -81,6 +94,19 @@
             $missing->name = 'Nope';
             $this->assertNull($repo->put($missing));
             $this->assertEquals('Renamed', $repo->getById(1)->name);
+        }
+
+        public function test_put_empty_singerIds_clears_performers()
+        {
+            $repo = new FileAlbumsRepository($this->file);
+            $model = new AlbumDto();
+            $model->id = 1;
+            $model->singerIds = [];
+
+            $updated = $repo->put($model);
+
+            $this->assertSame([], $updated->singerIds);
+            $this->assertSame([], (new FileAlbumsRepository($this->file))->getById(1)->singerIds);
         }
 
         public function test_removeById()

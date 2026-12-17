@@ -1,6 +1,9 @@
 <?php
 
     use App\DataAccess\Repositories\File\FileAlbumsRepository;
+    use App\DataAccess\Repositories\File\FileSingersRepository;
+    use App\DataAccess\Repositories\File\FileSongFilesRepository;
+    use App\DataAccess\Repositories\File\FileSongsRepository;
     use App\DataAccess\Repositories\File\FileTokenRepository;
     use App\DataAccess\Repositories\File\FileUsersRepository;
     use App\DataAccess\Provider\RepositoryType;
@@ -49,6 +52,9 @@
             $provider = RepositoryType::fromEnv()->provider();
 
             $this->assertInstanceOf(FileAlbumsRepository::class, $provider->albums());
+            $this->assertInstanceOf(FileSongsRepository::class, $provider->songs());
+            $this->assertInstanceOf(FileSongFilesRepository::class, $provider->songFiles());
+            $this->assertInstanceOf(FileSingersRepository::class, $provider->singers());
             $this->assertInstanceOf(FileUsersRepository::class, $provider->users());
             $this->assertInstanceOf(FileTokenRepository::class, $provider->tokens());
         }

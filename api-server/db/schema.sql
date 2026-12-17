@@ -9,13 +9,45 @@ CREATE TABLE IF NOT EXISTS users (
     UNIQUE KEY users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS singers (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    name VARCHAR(80) NOT NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS albums (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     name VARCHAR(20) NOT NULL,
-    artist_id INT NOT NULL,
     year INT NOT NULL,
     owner_id INT NOT NULL,
     PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS songs (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    name VARCHAR(80) NOT NULL,
+    album_id INT UNSIGNED NULL,
+    owner_id INT NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT songs_album_fk FOREIGN KEY (album_id) REFERENCES albums (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS song_files (
+    song_id INT UNSIGNED NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    size INT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL,
+    path VARCHAR(255) NOT NULL,
+    PRIMARY KEY (song_id),
+    CONSTRAINT song_files_song_fk FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS singer_links (
+    type ENUM('album', 'song') NOT NULL,
+    entity_id INT UNSIGNED NOT NULL,
+    singer_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (type, entity_id, singer_id),
+    CONSTRAINT singer_links_singer_fk FOREIGN KEY (singer_id) REFERENCES singers (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS tokens (

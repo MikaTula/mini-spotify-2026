@@ -1,0 +1,10 @@
+<?php
+
+    declare(strict_types=1);
+
+    namespace App\DataAccess\Mapper\Redis;
+
+    use App\DataAccess\Mapper\File\FileSongMapper;
+
+    // shortcut: redis stores the same JSON document as the file
+    class RedisSongMapper extends FileSongMapper {}

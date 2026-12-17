@@ -1,0 +1,1 @@
+[{"id":1,"name":"We Belong","albumId":2,"ownerId":1,"singerIds":[1]},{"id":2,"name":"No Album","albumId":null,"ownerId":1,"singerIds":[12]},{"id":3,"name":"No Singers","albumId":5,"ownerId":2,"singerIds":[]}]

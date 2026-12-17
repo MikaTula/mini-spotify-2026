@@ -12,6 +12,8 @@
 
         case NoContent = 204;
 
+        case PartialContent = 206;
+
         case InvalidRequest = 400;
 
         case Unauthorized = 401;
@@ -21,4 +23,6 @@
         case NotFound = 404;
 
         case Conflict = 409;
+
+        case RangeNotSatisfiable = 416;
     }

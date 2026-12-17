@@ -1,1 +1,1 @@
-[{"id":2,"name":"We Belong To Nobody","artistId":1,"year":1970,"ownerId":1},{"id":3,"name":"test album MK1","artistId":1,"year":2222,"ownerId":1},{"id":4,"name":"Test Album","artistId":12,"year":1996,"ownerId":1},{"id":5,"name":"test 222","artistId":3,"year":1,"ownerId":2}]
+[{"id":2,"name":"We Belong To Nobody","year":1970,"ownerId":1,"singerIds":[1]},{"id":3,"name":"test album MK1","year":2222,"ownerId":1,"singerIds":[]},{"id":4,"name":"Test Album","year":1996,"ownerId":1,"singerIds":[12]},{"id":5,"name":"test 222","year":1,"ownerId":2,"singerIds":[3]}]

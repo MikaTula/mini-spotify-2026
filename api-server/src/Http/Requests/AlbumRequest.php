@@ -15,14 +15,21 @@
             switch ($this->method) {
                 case 'GET':
                 case 'DELETE':
-                case 'PUT':
                     return [
                         'id' => ['required', 'int'],
                     ];
 
+                case 'PUT':
+                    return [
+                        'id' => ['required', 'int'],
+                        'singerIds' => ['ids'],
+                    ];
+
                 case 'POST':
                     return [
-                        'artistId' => ['required'], 'year' => ['required', 'int'], 'name' => ['required', 'max:20'],
+                        'name' => ['required', 'max:20'],
+                        'year' => ['required', 'int'],
+                        'singerIds' => ['ids'],
                     ];
             }
 
@@ -31,6 +38,6 @@
 
         public function getModel(): AlbumDto
         {
-            return (new JsonMapper())->map((object) $this->data->params, new AlbumDto());
+            return (new JsonMapper())->map((object) $this->paramsForMapper(), new AlbumDto());
         }
     }

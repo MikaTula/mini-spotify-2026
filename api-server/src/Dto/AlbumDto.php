@@ -7,9 +7,13 @@
     class AlbumDto
     {
         public int $id;
+
         public ?string $name = null;
-        public ?int $artistId = null;
+
         public ?int $year = null;
+
+        /** @var int[]|null */
+        public ?array $singerIds = null;
 
         public ?int $ownerId = null;
     }

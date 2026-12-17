@@ -5,12 +5,21 @@
     namespace App\DataAccess\Provider;
 
     use App\DataAccess\IAlbumsRepository;
+    use App\DataAccess\ISingersRepository;
+    use App\DataAccess\ISongFilesRepository;
+    use App\DataAccess\ISongsRepository;
     use App\DataAccess\ITokenRepository;
     use App\DataAccess\IUsersRepository;
     use App\DataAccess\Mapper\Sql\SqlAlbumMapper;
+    use App\DataAccess\Mapper\Sql\SqlSingerMapper;
+    use App\DataAccess\Mapper\Sql\SqlSongFileMapper;
+    use App\DataAccess\Mapper\Sql\SqlSongMapper;
     use App\DataAccess\Mapper\Sql\SqlTokenMapper;
     use App\DataAccess\Mapper\Sql\SqlUserMapper;
     use App\DataAccess\Repositories\Sql\SqlAlbumsRepository;
+    use App\DataAccess\Repositories\Sql\SqlSingersRepository;
+    use App\DataAccess\Repositories\Sql\SqlSongFilesRepository;
+    use App\DataAccess\Repositories\Sql\SqlSongsRepository;
     use App\DataAccess\Repositories\Sql\SqlTokenRepository;
     use App\DataAccess\Repositories\Sql\SqlUsersRepository;
     use PDO;
@@ -38,6 +47,21 @@
         public function albums(): IAlbumsRepository
         {
             return new SqlAlbumsRepository($this->pdo, new SqlAlbumMapper());
+        }
+
+        public function songs(): ISongsRepository
+        {
+            return new SqlSongsRepository($this->pdo, new SqlSongMapper());
+        }
+
+        public function songFiles(): ISongFilesRepository
+        {
+            return new SqlSongFilesRepository($this->pdo, new SqlSongFileMapper());
+        }
+
+        public function singers(): ISingersRepository
+        {
+            return new SqlSingersRepository($this->pdo, new SqlSingerMapper());
         }
 
         public function users(): IUsersRepository
