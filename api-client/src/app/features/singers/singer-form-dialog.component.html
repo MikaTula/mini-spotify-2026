@@ -1,0 +1,30 @@
+<h2 mat-dialog-title>{{ data.singer ? 'Изменить исполнителя' : 'Новый исполнитель' }}</h2>
+
+<mat-dialog-content>
+  @if (saving()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+<div>
+  {{  nameVal() }}
+</div>
+
+  <form class="form" [formGroup]="form" (ngSubmit)="save()">
+    <mat-form-field>
+      <mat-label>Имя</mat-label>
+      <input
+        matInput
+        formControlName="name"
+        [errorStateMatcher]="matcherFor('name')"
+        autocomplete="off"
+      />
+      @if (errorOf(form.controls.name) || fieldErrors()['name']; as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="dialogRef.close(false)">Отмена</button>
+  <button mat-flat-button type="button" [disabled]="saving()" (click)="save()">Сохранить</button>
+</mat-dialog-actions>

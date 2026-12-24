@@ -48,6 +48,15 @@ npm run build
 
 `npm ci` ставит `@scalar/api-reference` и Vite по `package-lock.json`. `npm run build` пишет статику в `api-docs/dist`. Если шлюз уже был запущен до появления этого тома, из каталога `docker` один раз выполните `docker compose up -d cm-gateway`. Дальше новые файлы в `dist` видны сразу. Правки `public/openapi.yaml` или `src/main.js` попадают на сайт после повторного `npm run build`.
 
+Клиент Angular. Каталог `api-client/dist` в git не входит, нужен Node.js 22+. Из каталога `api-client`:
+
+```bash
+npm ci
+npm run build
+```
+
+`npm ci` ставит Angular и Angular Material по `package-lock.json`, `npm run build` собирает клиент в `api-client/dist` с `baseHref /app/`. Nginx уже смотрит в этот каталог, перезапускать его после сборки не нужно. Dev-сервер и прокси не используются: клиент проверяется в браузере на http://hello-docker.loc/app/. Пошаговое руководство — http://hello-docker.loc/examples/angular/ .
+
 В файл `C:\Windows\System32\drivers\etc\hosts` добавьте строку (на Linux и macOS это `/etc/hosts`):
 
 ```
@@ -60,7 +69,7 @@ npm run build
 
 Сайт: http://hello-docker.loc/ — фронт-контроллер API (`api-server/index.php`): альбомы, регистрация и пользователи. Что умеет приложение, описано в [PROJECT.md](PROJECT.md).
 
-Корень сайта — каталог `api-server`. Статика клиента доступна по http://hello-docker.loc/app/ и берётся из каталога `api-client`. Если файла нет, Nginx отдаёт `api-client/index.html`.
+Корень сайта — каталог `api-server`. Клиент на Angular собирается из каталога `api-client` командой `npm run build` в `api-client/dist`; Nginx раздаёт его по http://hello-docker.loc/app/. Маршруты SPA (`/app/albums`, `/app/songs` и т.д.) Nginx отдаёт через `try_files ... /app/index.html`. Старый статический плеер на Plyr перенесён в `api-client/legacy/index.html` и доступен по http://hello-docker.loc/app/legacy/. Как собирался Angular-клиент и настраивался Nginx, пошагово описано в учебнике: http://hello-docker.loc/examples/angular/ (файлы в `examples/angular/`).
 
 Демонстрация MySQL, SQL и Redis: http://hello-docker.loc/examples/ . Та же справка в браузере: http://hello-docker.loc/examples/readme.php . Файлы лежат в каталоге `examples` и смонтированы в Nginx и PHP как `/var/www/examples`.
 
@@ -85,7 +94,9 @@ docker compose down
 | Что | Адрес |
 |---|---|
 | Сайт | http://hello-docker.loc/ |
-| Клиент | http://hello-docker.loc/app/ |
+| Клиент (Angular) | http://hello-docker.loc/app/ |
+| Старый плеер | http://hello-docker.loc/app/legacy/ |
+| Учебник по Angular | http://hello-docker.loc/examples/angular/ |
 | Примеры | http://hello-docker.loc/examples/ |
 | Справка | http://hello-docker.loc/examples/readme.php |
 | Документация API | http://hello-docker.loc/docs/ |

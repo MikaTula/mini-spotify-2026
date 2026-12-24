@@ -1,0 +1,56 @@
+<h2 mat-dialog-title>{{ data.song ? 'Изменить песню' : 'Новая песня' }}</h2>
+
+<mat-dialog-content>
+  @if (saving()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <form class="form" [formGroup]="form" (ngSubmit)="save()">
+    <mat-form-field>
+      <mat-label>Название</mat-label>
+      <input
+        matInput
+        formControlName="name"
+        [errorStateMatcher]="matcherFor('name')"
+        autocomplete="off"
+      />
+      @if (errorOf(form.controls.name) || fieldErrors()['name']; as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Альбом</mat-label>
+      <mat-select formControlName="albumId" [errorStateMatcher]="matcherFor('albumId')">
+        <mat-option [value]="null">Без альбома</mat-option>
+        @for (album of data.albums; track album.id) {
+          <mat-option [value]="album.id">{{ album.name }} ({{ album.year }})</mat-option>
+        }
+      </mat-select>
+      @if (errorOf(form.controls.albumId) || fieldErrors()['albumId']; as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Исполнители</mat-label>
+      <mat-select
+        formControlName="singerIds"
+        [errorStateMatcher]="matcherFor('singerIds')"
+        multiple
+      >
+        @for (singer of data.singers; track singer.id) {
+          <mat-option [value]="singer.id">{{ singer.name }}</mat-option>
+        }
+      </mat-select>
+      @if (errorOf(form.controls.singerIds) || fieldErrors()['singerIds']; as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="dialogRef.close(false)">Отмена</button>
+  <button mat-flat-button type="button" [disabled]="saving()" (click)="save()">Сохранить</button>
+</mat-dialog-actions>

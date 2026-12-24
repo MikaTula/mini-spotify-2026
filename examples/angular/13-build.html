@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 13. Сборка и проверка — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 13</p>
+    <h1>Шаг 13. Сборка и проверка в браузере</h1>
+    <p class="lead">Dev-сервера и прокси у нас нет: фронт всегда открывается через nginx на
+        <code>http://hello-docker.loc/app/</code>. После правок в <code>api-client/src</code> достаточно пересобрать <code>dist</code>.</p>
+
+    <h2>1. Первая сборка после клонирования</h2>
+    <pre><code>cd api-client
+npm ci          # поставить зависимости строго по package-lock.json
+npm run build   # собрать в api-client/dist</code></pre>
+    <table>
+        <tr><th>Команда</th><th>Зачем</th></tr>
+        <tr><td><code>npm ci</code></td><td>Ставит пакеты из <code>package-lock.json</code> — у всех студентов одинаковые версии Angular и Material. <code>node_modules</code> в git не хранится.</td></tr>
+        <tr><td><code>npm run build</code></td><td>Запускает <code>ng build</code> с настройками из <code>angular.json</code> (шаг 3): production-сборка, <code>baseHref: /app/</code>, вывод в <code>dist</code>. Проверки TypeScript строгие (<code>strict</code> и <code>strictTemplates</code> в <code>tsconfig.json</code>).</td></tr>
+        <tr><td><code>npm run format</code></td><td>Необязательно: форматирует файлы в <code>src</code> через Prettier по правилам <code>.prettierrc</code>. На сборку не влияет.</td></tr>
+    </table>
+    <p>В конце Angular печатает таблицу размеров бандлов и строку <code>Output location: ...\api-client\dist</code>.
+        Если сборка упала с ошибкой TypeScript — в тексте указаны файл и строка. Ничего дополнительно запускать не нужно:
+        nginx раздаёт <code>api-client/dist</code> сразу, потому что каталог смонтирован в контейнер.</p>
+
+    <h2>2. После каждой правки кода</h2>
+    <pre><code>cd api-client
+npm run build
+# и обновить страницу в браузере (кэш отключён в nginx, F5 достаточно)</code></pre>
+    <p>Какие файлы требуют пересборки:</p>
+    <table>
+        <tr><th>Что меняли</th><th>Что делать</th></tr>
+        <tr><td>Файлы в <code>api-client/src</code> (компоненты, стили, маршруты)</td><td><code>npm run build</code></td></tr>
+        <tr><td><code>api-client/angular.json</code>, <code>package.json</code></td><td><code>npm ci</code> (если менялись зависимости), затем <code>npm run build</code></td></tr>
+        <tr><td><code>docker/images/nginx/hosts/hello-docker.loc.conf</code></td><td><code>docker compose restart cm-gateway</code> из каталога <code>docker</code> (шаг 1)</td></tr>
+        <tr><td>PHP в <code>api-server</code></td><td>Ничего: исходники смонтированы в контейнер, OPcache выключен. Только обновить страницу.</td></tr>
+        <tr><td><code>api-client/legacy/index.html</code> (старый плеер)</td><td>Ничего, он отдаётся как статика.</td></tr>
+    </table>
+
+    <h2>3. Что открывать в браузере</h2>
+    <table>
+        <tr><th>Адрес</th><th>Что там</th></tr>
+        <tr><td><a href="http://hello-docker.loc/app/" target="_blank" rel="noopener">http://hello-docker.loc/app/</a></td><td>Angular-клиент; без входа перенаправит на <code>/app/login</code></td></tr>
+        <tr><td><code>http://hello-docker.loc/app/albums</code></td><td>Альбомы: список, создание, изменение, удаление</td></tr>
+        <tr><td><code>http://hello-docker.loc/app/songs</code></td><td>Песни: CRUD, загрузка файла, плеер</td></tr>
+        <tr><td><code>http://hello-docker.loc/app/singers</code></td><td>Исполнители: CRUD</td></tr>
+        <tr><td><code>http://hello-docker.loc/app/register</code></td><td>Регистрация (активация через Mailpit)</td></tr>
+        <tr><td><a href="http://hello-docker.loc/app/legacy/" target="_blank" rel="noopener">http://hello-docker.loc/app/legacy/</a></td><td>Старый статический плеер на Plyr</td></tr>
+        <tr><td><a href="http://hello-docker.loc/docs/" target="_blank" rel="noopener">http://hello-docker.loc/docs/</a></td><td>Справочник API (Scalar)</td></tr>
+        <tr><td><a href="http://127.0.0.1:8025" target="_blank" rel="noopener">http://127.0.0.1:8025</a></td><td>Mailpit: письма активации</td></tr>
+    </table>
+
+    <h2>4. Ручной чек-лист</h2>
+    <ol>
+        <li>Открыть <code>/app/</code> — форма входа.</li>
+        <li>Войти: <code>demo@hello-docker.loc</code> / <code>secret</code>. В тулбаре email и бейдж <code>admin</code>.</li>
+        <li>Обновить страницу (F5) — вход сохранился (сессия в localStorage). При старте приложение проверяет токен запросом <code>GET /api/users/me</code>; если в DevTools подменить токен на битый, после F5 сессия сбросится и откроется <code>/app/login</code>.</li>
+        <li>Альбомы: добавить с исполнителями, изменить, удалить. После удаления альбома его песни остались с «—» в колонке «Альбом».</li>
+        <li>Исполнители: добавить, переименовать. Попробовать удалить исполнителя, который указан у альбома/песни — snackbar <code>Singer is in use</code>.</li>
+        <li>Песни: добавить без альбома и без исполнителей; изменить, выбрав альбом и исполнителей; снова сделать «Без альбома».</li>
+        <li>Песни: загрузить <code>.mp3</code>, нажать play — играет, панель плеера внизу; нажать × — плеер закрывается.
+            Поставить паузу и выбрать play у другой песни — новый трек запускается сам.</li>
+        <li>Прямой заход на <code>/app/songs</code> и F5 — страница открывается (SPA fallback nginx).</li>
+        <li>Выйти и войти как <code>mk@example.com</code> / <code>12345</code> — кнопок правки у чужих альбомов и песен нет.
+            Если до входа открыть <code>/app/songs</code>, адрес станет <code>/app/login?returnUrl=%2Fsongs</code>, и после входа откроется <code>/app/songs</code>.</li>
+        <li>Зарегистрировать нового пользователя — письмо в Mailpit, переход по ссылке, вход.</li>
+    </ol>
+
+    <h2>5. Если что-то не работает</h2>
+    <table>
+        <tr><th>Симптом</th><th>Причина и что сделать</th></tr>
+        <tr><td><code>/app/</code> — 404 nginx</td><td>Нет каталога <code>api-client/dist</code>: не выполнена сборка <code>npm run build</code> (или <code>npm ci</code>).</td></tr>
+        <tr><td>F5 на <code>/app/songs</code> — 404</td><td>В nginx нет <code>try_files $uri $uri/ /app/index.html;</code> в <code>location ^~ /app/</code> — проверьте шаг 1 и перезапустите <code>cm-gateway</code>.</td></tr>
+        <tr><td>Белая страница, в консоли 404 на <code>/main-XXXX.js</code> (без <code>/app/</code>)</td><td>В сборке не применён <code>baseHref: "/app/"</code>: проверьте <code>angular.json</code> (шаг 3) и пересоберите.</td></tr>
+        <tr><td>После правок виден старый интерфейс</td><td>Забыли <code>npm run build</code>, либо браузер закэшировал файлы — в nginx для <code>/app/</code> стоит <code>Cache-Control: no-store</code> (шаг 1).</td></tr>
+        <tr><td>Запросы к API возвращают HTML с ошибкой PHP</td><td>Проблема на бэкенде: зайдите на <code>http://hello-docker.loc/api/albums/all</code>, проверьте <code>logs/api-server/error.log</code>, наличие <code>api-server/.env</code>, <code>composer install</code> и сидер <code>php db/seed.php</code>.</td></tr>
+        <tr><td>В DevTools → Network запросы к <code>/api</code> идут, но 401</td><td>Токен истёк или не передан. Выйдите и войдите заново; проверьте, что работает интерцептор (шаг 6).</td></tr>
+        <tr><td>Сборка падает с ошибкой TypeScript в шаблоне (<code>NG8002</code>, «Type ... is not assignable») или про <code>null</code>/<code>undefined</code></td><td>Так работает строгий режим (<code>strict</code>, <code>strictTemplates</code> в <code>tsconfig.json</code>, шаг 3). Исправьте тип в коде, а не отключайте проверку: например, добавьте <code>?.</code> или <code>??</code> для <code>null</code>.</td></tr>
+        <tr><td>Песня не играет</td><td>У песни не загружен файл (404 на <code>/api/songs/stream</code>) или формат не поддерживается браузером. Смотрите вкладку Network и сообщение в панели плеера. Если в <code>src</code> у <code>&lt;audio&gt;</code> видно <code>SafeValue must use [property]=binding</code> — URL потока обёрнут в <code>bypassSecurityTrustResourceUrl</code>; нужна обычная строка или <code>bypassSecurityTrustUrl</code> (шаг 12).</td></tr>
+    </table>
+
+    <h2>Итоговая структура api-client</h2>
+    <div class="filetree">api-client/
+├── angular.json              сборка: outputPath dist, baseHref /app/, styles.scss
+├── tsconfig.json             строгий TypeScript: strict + strictTemplates
+├── .prettierrc               правила форматирования для npm run format
+├── package.json / package-lock.json
+├── legacy/index.html         старый плеер → /app/legacy/
+├── dist/                     результат npm run build (в git не входит)
+└── src/
+    ├── index.html            &lt;app-root&gt;, шрифты Roboto и Material Icons
+    ├── main.ts               bootstrapApplication
+    ├── styles.scss           тема Material, переменные цветов (--mat-sys-*), grid-раскладка
+    └── app/
+        ├── app.ts|html|scss  тулбар + &lt;router-outlet&gt;
+        ├── app.config.ts     provideRouter, provideHttpClient(withInterceptors)
+        ├── app.routes.ts     маршруты (lazy + guard'ы)
+        ├── core/
+        │   ├── api/          models.ts, api.service.ts, api-error.ts, error.interceptor.ts
+        │   ├── auth/         auth.store.ts (refreshUser, canEdit), auth.interceptor.ts, auth.guard.ts (returnUrl)
+        │   ├── validation.ts валидаторы форм как на бэкенде (required, email, min/max в байтах, int, ids, name)
+        │   └── notify.service.ts
+        └── features/
+            ├── auth/         login, register
+            ├── albums/       albums-page, album-form-dialog
+            ├── songs/        songs-page, song-form-dialog
+            ├── singers/      singers-page, singer-form-dialog
+            └── not-found/    404</div>
+
+    <p class="pager">
+        <a href="12-player-upload.html">← Шаг 12. Загрузка файла и плеер</a>
+        <a href="index.html">Содержание</a>
+    </p>
+</body>
+</html>

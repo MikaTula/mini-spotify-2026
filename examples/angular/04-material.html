@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 4. Angular Material и стили — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 4</p>
+    <h1>Шаг 4. Angular Material и стили</h1>
+    <p class="lead">Интерфейс собираем на компонентах Angular Material 3: тулбар, таблицы, кнопки-иконки,
+        поля вводов, диалоги, выпадающие списки, snackbar. Тема тёмная; палитра задаётся один раз в <code>mat.theme()</code>,
+        а все цвета приложения привязаны к её токенам.</p>
+
+    <h2>1. Тема в src/styles.scss</h2>
+    <p>Файл <code>src/styles.scss</code> (подключён в <code>angular.json</code> на шаге 3) начинается с:</p>
+    <pre><code>@use '@angular/material' as mat;
+
+html {
+  color-scheme: dark;
+
+  // Генерирует CSS-переменные Material 3: --mat-sys-primary, --mat-sys-surface и т.д.
+  @include mat.theme((
+    color: (
+      theme-type: dark,
+      primary: mat.$blue-palette,
+      tertiary: mat.$green-palette,
+    ),
+    typography: Roboto,
+    density: 0,
+  ));
+}</code></pre>
+    <p>Сразу после темы в <code>styles.scss</code> объявлены имена цветов приложения — один раз в
+        <code>:root</code>, а в стилях и шаблонах используются через <code>var(--имя)</code>. Значения берутся
+        не из своих hex-кодов, а из системных токенов Material 3 (<code>--mat-sys-*</code>), которые сгенерировал
+        <code>mat.theme()</code>. Поэтому логотип, ссылки, бейдж роли, фон и плеер не расходятся с кнопками и полями
+        Material и меняются вместе с темой (палитрой в <code>mat.theme()</code>):</p>
+    <pre><code>:root {
+  --brand-color: var(--mat-sys-primary);                  // логотип, активные ссылки, ссылки в формах
+  --brand-color-strong: var(--mat-sys-primary-container); // фон бейджа роли
+  --brand-contrast: var(--mat-sys-on-primary-container);  // текст на фоне бейджа
+  --bg-color: var(--mat-sys-surface);                     // фон страницы
+  --surface-color: var(--mat-sys-surface-container);      // тулбар, панель плеера
+  --border-color: var(--mat-sys-outline-variant);         // разделители
+  --text-color: var(--mat-sys-on-surface);                // основной текст
+  --text-secondary: var(--mat-sys-on-surface-variant);    // данные пользователя в тулбаре
+  --text-muted: var(--mat-sys-outline);                   // второстепенный текст
+  --error-color: var(--mat-sys-error);                    // ошибки
+}</code></pre>
+    <p>Аналогично плашка ошибки внизу уже использует <code>--mat-sys-error</code> и <code>--mat-sys-on-error</code>
+        (шаг 6). Чтобы сменить всю палитру, достаточно поменять палитру в <code>mat.theme()</code> — hex-коды
+        в стилях править не нужно.</p>
+    <p>Ниже в этом же файле — общий фон <code>body</code> (<code>var(--bg-color)</code>), шрифт Roboto и классы-хелперы,
+        которые используются в шаблонах страниц:</p>
+    <table>
+        <tr><th>Класс</th><th>Что делает / зачем</th></tr>
+        <tr><td><code>.page</code> и <code>.page.with-player</code></td><td>Центрирует содержимое страницы, задаёт ширину и отступы. Дополнительный нижний отступ под фиксированный плеер (<code>padding-bottom: 120px</code>) включается только классом <code>with-player</code>: на странице песен его добавляет привязка <code>[class.with-player]="playingSong()"</code>, пока плеер открыт (шаг 12).</td></tr>
+        <tr><td><code>.page-header</code>, <code>.spacer</code></td><td>Заголовок и кнопка «Добавить» на одной строке, кнопка прижата вправо.</td></tr>
+        <tr><td><code>.table-wrap</code></td><td>Горизонтальная прокрутка таблицы на узком экране.</td></tr>
+        <tr><td><code>.form</code>, <code>.form-error</code></td><td>Поля формы в столбик; красный текст ошибки.</td></tr>
+        <tr><td><code>.player-bar</code>, <code>.player-title</code></td><td>Фиксированная панель плеера внизу экрана (шаг 12).</td></tr>
+        <tr><td><code>.auth-wrap</code>, <code>.auth-card</code></td><td>Карточка входа/регистрации по центру.</td></tr>
+        <tr><td><code>.muted</code></td><td>Серый текст для «нет исполнителей», пустых состояний.</td></tr>
+    </table>
+
+    <h2>2. Шрифт и иконки в src/index.html</h2>
+    <p>Чтобы <code>mat-icon</code> показывал пиктограммы, а текст был Roboto, в <code>&lt;head&gt;</code> добавлены ссылки на Google Fonts:</p>
+    <pre><code>&lt;link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;display=swap" rel="stylesheet"&gt;
+&lt;link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet"&gt;</code></pre>
+    <p>При сборке Angular сам скачивает и встраивает CSS шрифтов в <code>dist/index.html</code>. Без интернета
+        иконки не отобразятся (вместо них будет виден текст <code>play_arrow</code>, <code>edit</code> и т.п.), но
+        интерфейс останется рабочим. Для стенда совсем без сети положите шрифты в <code>public/</code> и поменяйте
+        ссылки в <code>src/index.html</code> на локальные файлы.</p>
+
+    <h2>3. Стили компонентов на SCSS</h2>
+    <p>Стили компонентов тоже проходят через SCSS: у корневого компонента файл <code>src/app/app.scss</code>,
+        а в <code>app.ts</code> указано <code>styleUrl: './app.scss'</code>. Внутри используется вложенность —
+        запись ниже при компиляции даёт два селектора, <code>.user-info</code> и <code>.user-info mat-icon</code>:</p>
+    <pre><code>.user-info {
+  display: grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}</code></pre>
+    <p>Чтобы новые компоненты, созданные командой <code>ng generate</code>, сразу получали <code>.scss</code>, в
+        <code>angular.json</code> у schematics компонента стоит <code>"style": "scss"</code> (шаг 3).</p>
+
+    <h2>4. Как компоненты подключают Material</h2>
+    <p>Каждый компонент в Angular 22 самостоятельный (standalone) и импортирует только то, что использует.
+        Общий <code>NgModule</code> не нужен. Пример из <code>albums-page.component.ts</code>:</p>
+    <pre><code>@Component({
+  selector: 'app-albums-page',
+  imports: [
+    MatButtonModule,
+    MatDialogModule,
+    MatIconModule,
+    MatProgressBarModule,
+    MatTableModule,
+    MatTooltipModule,
+  ],
+  templateUrl: './albums-page.component.html',
+})
+export class AlbumsPageComponent { ... }</code></pre>
+
+    <h2>Где какой компонент используется</h2>
+    <table>
+        <tr><th>Модуль Material</th><th>Где в коде</th><th>Зачем</th></tr>
+        <tr><td><code>MatToolbarModule</code></td><td><code>app.html</code></td><td>Верхняя панель с навигацией и пользователем.</td></tr>
+        <tr><td><code>MatButtonModule</code></td><td>все страницы и диалоги</td><td><code>mat-flat-button</code>, <code>mat-button</code>, <code>mat-icon-button</code>.</td></tr>
+        <tr><td><code>MatIconModule</code></td><td>тулбар, таблицы, плеер</td><td>Иконки <code>&lt;mat-icon&gt;add&lt;/mat-icon&gt;</code> и т.п.</td></tr>
+        <tr><td><code>MatTableModule</code></td><td>страницы альбомов, песен, исполнителей</td><td>Таблицы списков.</td></tr>
+        <tr><td><code>MatDialogModule</code></td><td>все формы создания/изменения</td><td>Всплывающее окно с формой поверх страницы.</td></tr>
+        <tr><td><code>MatFormFieldModule</code>, <code>MatInputModule</code></td><td>формы входа, регистрации, диалоги</td><td>Обёртка поля с подписью, подсказкой и ошибкой; сам <code>&lt;input matInput&gt;</code>.</td></tr>
+        <tr><td><code>MatSelectModule</code></td><td>диалоги альбома и песни</td><td>Выпадающий список; <code>multiple</code> — выбор нескольких исполнителей.</td></tr>
+        <tr><td><code>MatProgressBarModule</code></td><td>страницы и диалоги</td><td>Полоска загрузки/сохранения.</td></tr>
+        <tr><td><code>MatCardModule</code></td><td>вход и регистрация</td><td>Карточка формы по центру.</td></tr>
+        <tr><td><code>MatSnackBar</code></td><td><code>core/notify.service.ts</code></td><td>Всплывающие сообщения «Альбом создан», текст ошибки API.</td></tr>
+        <tr><td><code>MatTooltipModule</code></td><td>кнопки-иконки и роль пользователя</td><td>Подсказка при наведении: «Изменить», «Удалить», «Слушать».</td></tr>
+    </table>
+
+    <div class="why">
+        <strong>Зачем импортировать модули в каждый компонент.</strong> В Angular 22 компонент по умолчанию standalone:
+        он видит только свои <code>imports</code>. Зато в сборку попадает лишь то, что реально используется, а
+        зависимости компонента видны прямо в его файле, без поиска по модулям.
+    </div>
+
+    <p class="pager">
+        <a href="03-build-config.html">← Шаг 3. Настройка сборки</a>
+        <a href="05-routing.html">Шаг 5. Маршруты →</a>
+    </p>
+</body>
+</html>

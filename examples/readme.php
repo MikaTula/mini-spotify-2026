@@ -41,7 +41,7 @@
     <p>В файл <code>C:\Windows\System32\drivers\etc\hosts</code> добавьте строку (на Linux и macOS это <code>/etc/hosts</code>):</p>
     <pre>127.0.0.1 hello-docker.loc</pre>
     <p>Сайт: <a href="http://hello-docker.loc/">http://hello-docker.loc/</a></p>
-    <p>Корень сайта — каталог <code>api-server</code>. Статика клиента доступна по <a href="http://hello-docker.loc/app/">http://hello-docker.loc/app/</a> и берётся из каталога <code>api-client</code>. Если файла нет, Nginx отдаёт <code>api-client/index.html</code>.</p>
+    <p>Корень сайта — каталог <code>api-server</code>. Клиент на Angular собирается из каталога <code>api-client</code> командой <code>npm run build</code> в <code>api-client/dist</code> и доступен по <a href="http://hello-docker.loc/app/">http://hello-docker.loc/app/</a>; маршруты SPA Nginx отдаёт через <code>try_files ... /app/index.html</code>. Старый плеер на Plyr лежит в <code>api-client/legacy/index.html</code> и открывается по <a href="http://hello-docker.loc/app/legacy/">http://hello-docker.loc/app/legacy/</a>. Пошаговый учебник: <a href="http://hello-docker.loc/examples/angular/">http://hello-docker.loc/examples/angular/</a>.</p>
     <p>Демонстрация MySQL, SQL и Redis: <a href="/examples/">http://hello-docker.loc/examples/</a>. Эта справка: <a href="/examples/readme.php">http://hello-docker.loc/examples/readme.php</a>. Файлы лежат в каталоге <code>examples</code> и смонтированы в Nginx и PHP как <code>/var/www/examples</code>.</p>
     <p>Остановить стек:</p>
     <pre>docker compose stop</pre>

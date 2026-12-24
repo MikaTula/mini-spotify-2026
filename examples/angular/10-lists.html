@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 10. Страницы-списки — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 10</p>
+    <h1>Шаг 10. Страницы-списки</h1>
+    <p class="lead">Три страницы устроены одинаково: <code>albums-page</code>, <code>songs-page</code>,
+        <code>singers-page</code>. Каждая загружает данные при открытии и показывает таблицу Material.</p>
+
+    <h2>Каркас страницы (на примере альбомов)</h2>
+    <p><code>src/app/features/albums/albums-page.component.ts</code>:</p>
+    <pre><code>@Component({
+  selector: 'app-albums-page',
+  imports: [MatButtonModule, MatDialogModule, MatIconModule, MatProgressBarModule, MatTableModule, MatTooltipModule],
+  templateUrl: './albums-page.component.html',
+})
+export class AlbumsPageComponent implements OnInit {
+  private readonly api = inject(ApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly notify = inject(NotifyService);
+  protected readonly auth = inject(AuthStore);   // protected — чтобы шаблон видел auth
+
+  readonly albums = signal&lt;Album[]&gt;([]);
+  readonly singers = signal&lt;Singer[]&gt;([]);
+  readonly loading = signal(false);
+
+  readonly columns = ['name', 'year', 'singers', 'actions'];
+
+  ngOnInit(): void { this.load(); }
+
+  load(): void {
+    this.loading.set(true);
+    forkJoin({
+      albums: this.api.getAlbums(),
+      singers: this.api.getSingers(),
+    }).subscribe({
+      next: ({ albums, singers }) =&gt; { this.albums.set(albums); this.singers.set(singers); this.loading.set(false); },
+      // Ошибку (сеть, 500...) покажет errorInterceptor розовой плашкой (шаг 6);
+      // здесь только снимаем индикатор загрузки.
+      error: () =&gt; this.loading.set(false),
+    });
+  }
+}</code></pre>
+
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>implements OnInit</code> + <code>ngOnInit()</code></td><td>Запускает загрузку сразу после создания компонента, до отрисовки таблицы.</td></tr>
+        <tr><td><code>signal&lt;T[]&gt;([])</code></td><td>Данные страницы. Когда вызываем <code>.set(...)</code>, Angular перерисовывает таблицу.</td></tr>
+        <tr><td><code>loading</code></td><td>Пока <code>true</code>, в шаблоне видна полоска <code>mat-progress-bar</code>.</td></tr>
+        <tr><td>ошибка загрузки</td><td>Отдельного сигнала нет: текст ошибки (например, «Нет связи с сервером», «Ошибка сервера (500)») показывает <code>errorInterceptor</code> розовой плашкой внизу (шаг 6).</td></tr>
+        <tr><td><code>forkJoin({...})</code></td><td>Два-три GET-запроса параллельно, один <code>subscribe</code> на оба результата. На странице песен так грузятся песни, альбомы (для колонки «Альбом») и исполнители.</td></tr>
+        <tr><td><code>computed(() =&gt; Map)</code></td><td><code>singerNames</code> / <code>albumNames</code> — карта «id → имя», чтобы в таблице показывать имена вместо id. Пересчитывается сама, когда приходит справочник.</td></tr>
+    </table>
+
+    <h2>Шаблон таблицы</h2>
+    <p><code>albums-page.component.html</code>:</p>
+    <pre><code>@if (loading()) { &lt;mat-progress-bar mode="indeterminate" /&gt; }
+
+&lt;table mat-table [dataSource]="albums()"&gt;
+  &lt;ng-container matColumnDef="name"&gt;
+    &lt;th mat-header-cell *matHeaderCellDef&gt;Название&lt;/th&gt;
+    &lt;td mat-cell *matCellDef="let album"&gt;{{ album.name }}&lt;/td&gt;
+  &lt;/ng-container&gt;
+  ...
+  &lt;ng-container matColumnDef="singers"&gt;
+    &lt;th mat-header-cell *matHeaderCellDef&gt;Исполнители&lt;/th&gt;
+    &lt;td mat-cell *matCellDef="let album"&gt;
+      @if (album.singerIds.length) { {{ singerNamesFor(album.singerIds) }} }
+      @else { &lt;span class="muted"&gt;нет&lt;/span&gt; }
+    &lt;/td&gt;
+  &lt;/ng-container&gt;
+
+  &lt;tr mat-header-row *matHeaderRowDef="columns"&gt;&lt;/tr&gt;
+  &lt;tr mat-row *matRowDef="let row; columns: columns"&gt;&lt;/tr&gt;
+&lt;/table&gt;</code></pre>
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>[dataSource]="albums()"</code></td><td>Массив из signal становится данными таблицы.</td></tr>
+        <tr><td><code>matColumnDef="name"</code></td><td>Объявление колонки; имена в <code>columns</code> массиве должны с ними совпадать.</td></tr>
+        <tr><td><code>matColumnDef="actions"</code></td><td>Колонка без заголовка: кнопки-иконки. Внутри <code>@if (auth.canEdit(...))</code> (шаг 9).</td></tr>
+        <tr><td><code>singerNamesFor(ids)</code></td><td>Метод компонента: <code>ids.map(id =&gt; map.get(id) ?? '#'+id).join(', ')</code>.</td></tr>
+        <tr><td>Пустое состояние</td><td><code>@if (!loading() &amp;&amp; albums().length === 0)</code> — подсказка «Альбомов пока нет».</td></tr>
+    </table>
+
+    <h2>Особенности страниц</h2>
+    <ul>
+        <li><strong>Исполнители.</strong> Колонки <code>id</code>, <code>name</code>, <code>actions</code>. Справочники не нужны — один запрос <code>getSingers()</code>.</li>
+        <li><strong>Песни.</strong> Дополнительно колонка «Альбом»: если <code>albumId === null</code>, показываем «—». Внизу шаблона — фиксированный плеер (шаг 12).</li>
+        <li><strong>После любой правки</strong> (создание, изменение, удаление) страница вызывает <code>load()</code> заново — данные всегда свежие с сервера, без ручного обновления массивов.</li>
+    </ul>
+
+    <div class="check">
+        <strong>Проверка:</strong> войдите и откройте
+        <a href="http://hello-docker.loc/app/singers" target="_blank" rel="noopener">/app/singers</a>,
+        затем <code>/app/albums</code> и <code>/app/songs</code>. В таблицах — тестовые данные сидера
+        (Singer 1, Singer 12, Singer 3; у альбома «test album MK1» исполнителей нет).
+    </div>
+
+    <p class="pager">
+        <a href="09-guards.html">← Шаг 9. Guard'ы и права</a>
+        <a href="11-forms-crud.html">Шаг 11. Формы и CRUD →</a>
+    </p>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<section class="page">
+  <div class="page-header">
+    <h1>Исполнители</h1>
+    <span class="spacer"></span>
+    <!-- Страница доступна только по authGuard, поэтому кнопку не прячем. -->
+    <button mat-flat-button (click)="openForm(null)">
+      <mat-icon>add</mat-icon>
+      Добавить исполнителя
+    </button>
+  </div>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <div class="table-wrap">
+    <table mat-table [dataSource]="singers()">
+      <ng-container matColumnDef="id">
+        <th mat-header-cell *matHeaderCellDef>Id</th>
+        <td mat-cell *matCellDef="let singer">{{ singer.id }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Имя</th>
+        <td mat-cell *matCellDef="let singer">{{ singer.name }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let singer">
+          <!-- Владельца у исполнителя нет: менять может любой активный пользователь. -->
+          <button mat-icon-button matTooltip="Изменить" (click)="openForm(singer)">
+            <mat-icon>edit</mat-icon>
+          </button>
+          <button mat-icon-button matTooltip="Удалить" (click)="remove(singer)">
+            <mat-icon>delete</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+  </div>
+
+  @if (!loading() && singers().length === 0) {
+    <p class="muted">Исполнителей пока нет.</p>
+  }
+</section>

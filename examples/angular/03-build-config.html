@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 3. Настройка сборки — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 3</p>
+    <h1>Шаг 3. Настройка сборки</h1>
+    <p class="lead">Angular по умолчанию собирает сайт в <code>dist/&lt;имя-проекта&gt;/browser</code> и считает,
+        что сайт лежит в корне домена. Нам нужно другое: адрес <code>/app/</code> и простая папка
+        <code>api-client/dist</code>, на которую уже смотрит nginx.</p>
+
+    <h2>Файл angular.json, секция projects → mini-spotify-client → architect → build → options</h2>
+    <p>До:</p>
+    <pre><code>"browser": "src/main.ts",
+"tsConfig": "tsconfig.app.json",
+"assets": [{ "glob": "**/*", "input": "public" }],
+"styles": ["src/styles.css"]</code></pre>
+    <p>После:</p>
+    <pre><code>"browser": "src/main.ts",
+"tsConfig": "tsconfig.app.json",
+"outputPath": {
+  "base": "dist",
+  "browser": ""
+},
+"baseHref": "/app/",
+"inlineStyleLanguage": "scss",
+"assets": [{ "glob": "**/*", "input": "public" }],
+"styles": ["src/styles.scss"]</code></pre>
+
+    <h2>Зачем каждое изменение</h2>
+    <table>
+        <tr><th>Настройка</th><th>Зачем</th></tr>
+        <tr>
+            <td><code>"outputPath": { "base": "dist", "browser": "" }</code></td>
+            <td>Пустое имя браузерной подпапки заставляет Angular класть <code>index.html</code> и JS/CSS прямо в <code>api-client/dist</code>. Именно этот путь стоит в <code>alias</code> у nginx из шага 1. По умолчанию было бы <code>dist/mini-spotify-client/browser</code>.</td>
+        </tr>
+        <tr>
+            <td><code>"baseHref": "/app/"</code></td>
+            <td>При сборке Angular подставит в <code>dist/index.html</code> тег <code>&lt;base href="/app/"&gt;</code>. После этого <code>main-XXXX.js</code> грузится с <code>/app/main-XXXX.js</code>, а Router считает адреса от <code>/app/</code>: маршрут <code>albums</code> получает URL <code>/app/albums</code>. В исходном <code>src/index.html</code> можно оставить <code>&lt;base href="/"&gt;</code> — сборка его заменит.</td>
+        </tr>
+        <tr>
+            <td><code>"styles": ["src/styles.scss"]</code></td>
+            <td>Стили переименованы в <code>.scss</code>, потому что для подключения темы Material нужен <code>@use '@angular/material' as mat;</code> — это синтаксис Sass, обычный <code>.css</code> его не понимает. Сам файл написан в шаге 4. В <code>angular.json</code> для этого же добавлено <code>"inlineStyleLanguage": "scss"</code> — тогда и инлайновые <code>styles: [...]</code> в компонентах компилируются как SCSS, а в schematics для компонента выставлено <code>"style": "scss"</code>, чтобы новые файлы стилей создавались с расширением <code>.scss</code>.</td>
+        </tr>
+        <tr>
+            <td><code>budgets</code>: initial 1.5MB / 2.5MB, anyComponentStyle 8kB / 16kB</td>
+            <td>Лимиты предупреждений/ошибок размера сборки. Angular Material добавляет к стартовому бандлу несколько сотен килобайт, поэтому дефолтные 500kB/1MB дали бы ошибку сборки. Для учебного проекта поднимаем лимиты.</td>
+        </tr>
+    </table>
+
+    <h2>Файл package.json, секция scripts</h2>
+    <p>Dev-сервер и прокси не используем: фронт всегда открывается на реальном домене через nginx. Поэтому
+        скрипты такие:</p>
+    <pre><code>"scripts": {
+  "ng": "ng",
+  "build": "ng build",
+  "watch": "ng build --watch",
+  "format": "prettier --write \"src/**/*.{ts,html,scss}\""
+}</code></pre>
+    <p>Скрипты <code>start</code> (<code>ng serve</code>) и <code>test</code> удалены, чтобы никто случайно
+        не проверял фронт на <code>localhost:4200</code> без <code>/app/</code>. <code>watch</code> пересобирает
+        <code>dist</code> при каждом изменении файлов в <code>src</code>. <code>format</code> прогоняет Prettier
+        с настройками из <code>.prettierrc</code> (одинарные кавычки, ширина 100, свой парсер для HTML).</p>
+
+    <h2>Строгий режим: tsconfig.json</h2>
+    <p>В <code>tsconfig.json</code> включены две проверки, которые Angular добавляет в новый проект и без которых
+        учебный код быстро обрастает ошибками:</p>
+    <pre><code>"compilerOptions": {
+  "strict": true,          // strictNullChecks, noImplicitAny и другие строгие проверки TypeScript
+  ...
+},
+"angularCompilerOptions": {
+  "strictTemplates": true, // проверка типов в шаблонах: аргументы методов, сигналы, @if/@for
+  ...
+}</code></pre>
+    <p>Со <code>strict</code> компилятор заставляет явно обрабатывать <code>null</code>/<code>undefined</code>:
+        например, <code>auth.user()?.email</code> в шаблоне или <code>string | null</code> у сигнала плеера.
+        <code>strictTemplates</code> ловит ошибки прямо в HTML: несуществующее поле, неверный тип аргумента
+        в <code>(click)</code>, лишний аргумент у метода. Файл <code>tsconfig.spec.json</code> из шаблона удалён:
+        тестов в учебном проекте нет, и настройка для них не нужна.</p>
+
+    <h2>Собираем и смотрим результат</h2>
+    <pre><code>cd api-client
+npm run build</code></pre>
+    <p>В консоли Angular пишет размеры бандлов и <code>Output location: ...\api-client\dist</code>.
+        Содержимое <code>dist</code> после сборки:</p>
+    <div class="filetree">api-client/dist/
+├── index.html                  точка входа, с &lt;base href="/app/"&gt;
+├── main-XXXXXXXX.js            код приложения + стартовые зависимости
+├── chunk-XXXXXXXX.js           ленивые части (страницы, скачиваются при переходе)
+├── styles-XXXXXXXX.css         глобальные стили
+├── favicon.ico
+└── 3rdpartylicenses.txt        лицензии сторонних пакетов</div>
+    <p>Хеши в именах (<code>XXXXXXXX</code>) Angular меняет при изменении содержимого — поэтому кэшировать такие
+        файлы безопасно. Папка <code>dist</code> в git не входит: после <code>git clone</code> её нужно собрать.</p>
+
+    <div class="check">
+        <strong>Проверка:</strong> после <code>npm run build</code> откройте
+        <a href="http://hello-docker.loc/app/" target="_blank" rel="noopener">http://hello-docker.loc/app/</a> —
+        страница уже загрузится (пока стандартная заготовка Angular «Hello, ...»). Обновите страницу —
+        nginx отдаст <code>index.html</code> из <code>dist</code>.
+    </div>
+
+    <p class="pager">
+        <a href="02-create-project.html">← Шаг 2. Создание проекта</a>
+        <a href="04-material.html">Шаг 4. Angular Material →</a>
+    </p>
+</body>
+</html>

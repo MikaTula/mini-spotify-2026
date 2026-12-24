@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 1. Nginx раздаёт собранный Angular — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 1</p>
+    <h1>Шаг 1. Nginx раздаёт собранный Angular</h1>
+    <p class="lead">Почему первым делом nginx: пока он не смотрит в папку со сборкой Angular, в браузере
+        по адресу <code>/app/</code> ничего не видно и следующие шаги проверить нельзя.</p>
+
+    <h2>Где лежит конфиг</h2>
+    <p>
+        Файл <code>docker/images/nginx/hosts/hello-docker.loc.conf</code>. Каталог
+        <code>docker/images/nginx/hosts</code> смонтирован в контейнер <code>cm-gateway</code>
+        как <code>/etc/nginx/conf.d</code>, поэтому после правки достаточно перезапустить шлюз, пересобирать образ не нужно.
+        Каталог <code>api-client</code> уже смонтирован в nginx как <code>/var/www/api-client</code>
+        (см. <code>docker/docker-compose.yml</code>), менять compose не пришлось.
+    </p>
+
+    <h2>Что было</h2>
+    <p>Старый статический плеер лежал прямо в <code>api-client/index.html</code> и раздавался так:</p>
+    <pre><code>location = /app {
+    return 301 /app/;
+}
+
+location ^~ /app/ {
+    alias /var/www/api-client/;
+    index index.html;
+}</code></pre>
+
+    <h2>Что стало</h2>
+    <p>Старый плеер перенесли в <code>api-client/legacy/index.html</code> и добавили два блока:</p>
+    <pre><code>location = /app {
+    return 301 /app/;
+}
+
+# Старый статический плеер на Plyr (без Angular).
+location ^~ /app/legacy/ {
+    alias /var/www/api-client/legacy/;
+    index index.html;
+}
+
+# Собранный Angular-клиент: npm run build кладёт файлы в api-client/dist.
+location ^~ /app/ {
+    alias /var/www/api-client/dist/;
+    index index.html;
+
+    # SPA-маршруты существуют только в браузере: нет файла — отдаём index.html.
+    try_files $uri $uri/ /app/index.html;
+
+    # На учебном стенде кэш выключен, чтобы новая сборка была видна сразу.
+    etag off;
+    if_modified_since off;
+    add_header Cache-Control "no-store" always;
+}</code></pre>
+
+    <h2>Зачем каждая строка</h2>
+    <table>
+        <tr><th>Директива</th><th>Зачем</th></tr>
+        <tr>
+            <td><code>location = /app</code> → 301</td>
+            <td>Чтобы <code>/app</code> без слэша превращался в <code>/app/</code>: от слэша зависит, как браузер считает относительные пути к <code>main.js</code> и <code>styles.css</code>.</td>
+        </tr>
+        <tr>
+            <td><code>^~ /app/legacy/</code></td>
+            <td>Отдельный адрес для старого плеера. Префикс длиннее, чем <code>/app/</code>, поэтому nginx выбирает именно этот блок для <code>/app/legacy/</code>. <code>^~</code> запрещает перехватывать запросы регулярными location (например, <code>~ \.php$</code>).</td>
+        </tr>
+        <tr>
+            <td><code>alias /var/www/api-client/dist/</code></td>
+            <td>Говорит nginx: URL <code>/app/main-XXXX.js</code> ищи в файле <code>/var/www/api-client/dist/main-XXXX.js</code>. Путь в URL <code>/app/</code> при этом «отрезается».</td>
+        </tr>
+        <tr>
+            <td><code>index index.html</code></td>
+            <td>Запрос на каталог (<code>/app/</code>) отдаёт <code>index.html</code>.</td>
+        </tr>
+        <tr>
+            <td><code>try_files $uri $uri/ /app/index.html</code></td>
+            <td>Сначала пробуем отдать настоящий файл (<code>$uri</code>), потом каталог. Если файла нет — внутренний редирект на <code>/app/index.html</code>. Без этого F5 на <code>/app/songs</code> или прямой заход по ссылке дали бы 404: на диске нет файла <code>dist/songs</code>, это маршрут Angular Router.</td>
+        </tr>
+        <tr>
+            <td><code>etag off; if_modified_since off; Cache-Control "no-store"</code></td>
+            <td>Запрещаем браузеру кэшировать файлы. Иначе после <code>npm run build</code> можно долго смотреть старую версию. В реальном проекте так делают только для <code>index.html</code>, а хешированные <code>main-XXXX.js</code> кэшируют надолго.</td>
+        </tr>
+    </table>
+
+    <div class="why">
+        <strong>Почему <code>^~</code>, а не просто <code>location /app/</code>.</strong>
+        В этом же конфиге ниже есть <code>location ~ \.php$</code> (регулярное выражение). Без <code>^~</code>
+        регулярки проверяются раньше обычных префиксов, и запрос вида <code>/app/что-то.php</code> ушёл бы в PHP.
+        <code>^~</code> говорит: «выбрал этот префикс — регулярные location не проверять».
+    </div>
+
+    <h2>Применяем и проверяем</h2>
+    <p>Из каталога <code>docker</code>:</p>
+    <pre><code>docker compose exec cm-gateway nginx -t      # проверить синтаксис конфига
+docker compose restart cm-gateway             # применить конфиг
+
+# когда сборка Angular уже есть в api-client/dist:
+curl -i http://hello-docker.loc/app/          # 200, index.html
+curl -i http://hello-docker.loc/app/songs     # 200, тот же index.html (SPA fallback)
+curl -i http://hello-docker.loc/app/legacy/   # 200, старый плеер</code></pre>
+
+    <div class="check">
+        <strong>Проверка:</strong> откройте в браузере
+        <a href="http://hello-docker.loc/app/legacy/" target="_blank" rel="noopener">http://hello-docker.loc/app/legacy/</a>
+        — должен открыться старый плеер «Плеер» с полями «Токен» и «Id песни».<br>
+        Адрес <code>http://hello-docker.loc/app/</code> заработает после шага 3, когда появится
+        <code>api-client/dist</code>.
+    </div>
+
+    <p class="pager">
+        <a href="index.html">← Содержание</a>
+        <a href="02-create-project.html">Шаг 2. Создание проекта →</a>
+    </p>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 5. Маршруты и каркас — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 5</p>
+    <h1>Шаг 5. Маршруты и каркас приложения</h1>
+    <p class="lead">SPA-адреса <code>/app/albums</code>, <code>/app/songs</code>, <code>/app/singers</code> —
+        это маршруты Angular Router. На сервере таких файлов нет: nginx на шаге 1 отдаёт на них
+        <code>index.html</code>, а какой компонент показать, решает этот файл.</p>
+
+    <h2>1. src/app/app.routes.ts</h2>
+    <pre><code>export const routes: Routes = [
+  // /app/ -> /app/albums
+  { path: '', pathMatch: 'full', redirectTo: 'albums' },
+
+  // Формы входа и регистрации — только для гостей
+  {
+    path: 'login',
+    canActivate: [guestGuard],
+    loadComponent: () =&gt; import('./features/auth/login.component').then((m) =&gt; m.LoginComponent),
+  },
+  {
+    path: 'register',
+    canActivate: [guestGuard],
+    loadComponent: () =&gt; import('./features/auth/register.component').then((m) =&gt; m.RegisterComponent),
+  },
+
+  // Разделы каталога — только для вошедших
+  {
+    path: 'albums',
+    canActivate: [authGuard],
+    loadComponent: () =&gt; import('./features/albums/albums-page.component').then((m) =&gt; m.AlbumsPageComponent),
+  },
+  { path: 'songs',   canActivate: [authGuard], loadComponent: () =&gt; ... },
+  { path: 'singers', canActivate: [authGuard], loadComponent: () =&gt; ... },
+
+  // всё остальное — 404
+  { path: '**', loadComponent: () =&gt; import('./features/not-found/not-found.component').then((m) =&gt; m.NotFoundComponent) },
+];</code></pre>
+
+    <table>
+        <tr><th>Что здесь</th><th>Зачем</th></tr>
+        <tr><td><code>path: '' → redirectTo: 'albums'</code></td><td>Открывая <code>/app/</code>, пользователь сразу попадает на список альбомов.</td></tr>
+        <tr><td><code>loadComponent: () =&gt; import(...)</code></td><td>Ленивая загрузка: код страницы скачивается только при первом переходе на неё. В выводе <code>npm run build</code> это отдельные <code>chunk-*.js</code> и <code>albums-page-component</code>, <code>songs-page-component</code> и т.д.</td></tr>
+        <tr><td><code>canActivate: [authGuard]</code></td><td>Не пускает в каталог без входа (шаг 9).</td></tr>
+        <tr><td><code>canActivate: [guestGuard]</code></td><td>Вошедшего пользователя не пускает на <code>/login</code> и <code>/register</code>, отправляет в <code>/albums</code>.</td></tr>
+        <tr><td><code>path: '**'</code></td><td>Любой неизвестный адрес показывает страницу «404 — страница не найдена».</td></tr>
+    </table>
+
+    <div class="why">
+        <strong>Почему пути без <code>/app</code>.</strong> В <code>angular.json</code> стоит <code>baseHref: "/app/"</code>
+        (шаг 3). Router сам добавляет этот префикс к ссылкам и ожидает его в адресной строке.
+        Если написать <code>path: 'app/albums'</code>, адрес превратится в <code>/app/app/albums</code>.
+    </div>
+
+    <h2>2. Подключение Router в src/app/app.config.ts</h2>
+    <pre><code>export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideRouter(routes),                                   // маршруты из app.routes.ts
+    provideHttpClient(withInterceptors([authInterceptor])),  // шаг 6
+  ],
+};</code></pre>
+    <p><code>appConfig</code> передаётся в <code>bootstrapApplication(App, appConfig)</code> из <code>src/main.ts</code>.
+        Это замена <code>AppModule</code> из старых версий Angular: все глобальные провайдеры перечислены в одном массиве.</p>
+
+    <h2>3. Каркас: src/app/app.ts, app.html, app.scss</h2>
+    <p>Корневой компонент <code>App</code> — это верхняя панель и место для страницы:</p>
+    <pre><code>&lt;mat-toolbar class="app-toolbar"&gt;
+  &lt;span class="brand"&gt;mini-spotify&lt;/span&gt;
+
+  &lt;a mat-button routerLink="/albums" routerLinkActive="active-link"&gt;Альбомы&lt;/a&gt;
+  &lt;a mat-button routerLink="/songs" routerLinkActive="active-link"&gt;Песни&lt;/a&gt;
+  &lt;a mat-button routerLink="/singers" routerLinkActive="active-link"&gt;Исполнители&lt;/a&gt;
+
+  &lt;span class="spacer"&gt;&lt;/span&gt;
+
+  @if (auth.isAuthenticated()) {
+    &lt;span class="user-info"&gt;{{ auth.user()?.email }} ...&lt;/span&gt;
+    &lt;button mat-icon-button (click)="auth.logout()"&gt;&lt;mat-icon&gt;logout&lt;/mat-icon&gt;&lt;/button&gt;
+  } @else {
+    &lt;a mat-button routerLink="/login"&gt;Войти&lt;/a&gt;
+  }
+&lt;/mat-toolbar&gt;
+
+&lt;main&gt;
+  &lt;router-outlet /&gt;
+&lt;/main&gt;</code></pre>
+    <p>Каркас и раскладка построены на CSS grid: <code>:host</code> в <code>app.scss</code> — это grid из двух строк
+        (тулбар и всё остальное на всю высоту экрана), <code>main</code> в <code>styles.scss</code> — grid для компонента
+        маршрута, <code>.page</code> — grid для заголовка и таблицы, <code>.auth-wrap</code> — grid с
+        <code>place-items: center</code>, который ставит карточку входа ровно в центр. Тулбар тоже grid:
+        логотип, ссылки, распорка <code>minmax(0, 1fr)</code>, пользователь и кнопка выхода.</p>
+
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>&lt;router-outlet /&gt;</code></td><td>Точка, куда Router вставляет компонент текущего маршрута.</td></tr>
+        <tr><td><code>routerLink="/albums"</code></td><td>Ссылка без перезагрузки страницы. <code>href</code> здесь не нужен.</td></tr>
+        <tr><td><code>routerLinkActive="active-link"</code></td><td>Добавляет класс активной ссылке; в <code>styles.scss</code> <code>.active-link</code> красит её цветом акцента темы (<code>var(--brand-color)</code> → <code>--mat-sys-primary</code>).</td></tr>
+        <tr><td><code>@if (auth.isAuthenticated())</code></td><td>Новый синтаксис шаблонов Angular (вместо <code>*ngIf</code>): при входе показываем email, роль и кнопку выхода, иначе — ссылку «Войти».</td></tr>
+        <tr><td><code>{{ auth.user()?.email }}</code></td><td><code>user()</code> — signal из AuthStore (шаг 8); чтение signal в шаблоне происходит как вызов функции.</td></tr>
+        <tr><td><code>AuthStore</code> объявлен <code>protected readonly auth = inject(AuthStore)</code></td><td>Шаблон компонента может обращаться к <code>protected</code>-полям. <code>inject()</code> — внедрение зависимости без конструктора.</td></tr>
+    </table>
+
+    <h2>Структура папок src/app</h2>
+    <div class="filetree">src/app/
+├── app.ts / app.html / app.scss    каркас: тулбар + router-outlet
+├── app.config.ts                   провайдеры: router, HttpClient + интерцепторы
+├── app.routes.ts                   маршруты
+├── core/                           общее для всего приложения
+│   ├── api/                        модели, ApiService, toApiError, errorInterceptor
+│   ├── auth/                       AuthStore, authInterceptor, guard'ы
+│   ├── validation.ts               валидаторы форм как на бэкенде
+│   └── notify.service.ts           snackbar-сообщения
+└── features/                       страницы по разделам
+    ├── auth/                       login, register
+    ├── albums/                     albums-page + album-form-dialog
+    ├── songs/                      songs-page + song-form-dialog (+ плеер в songs-page)
+    ├── singers/                    singers-page + singer-form-dialog
+    └── not-found/                  404</div>
+
+    <div class="check">
+        <strong>Проверка после всех шагов:</strong> адреса
+        <a href="http://hello-docker.loc/app/albums" target="_blank" rel="noopener">/app/albums</a>,
+        <code>/app/songs</code>, <code>/app/singers</code> открываются и по ссылкам, и при прямом заходе/F5;
+        адрес <code>/app/unknown</code> показывает страницу 404.
+    </div>
+
+    <p class="pager">
+        <a href="04-material.html">← Шаг 4. Angular Material</a>
+        <a href="06-http.html">Шаг 6. HttpClient и интерцептор →</a>
+    </p>
+</body>
+</html>

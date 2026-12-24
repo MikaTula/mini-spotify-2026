@@ -12,7 +12,7 @@
 
 Точка входа — `api-server/index.php`. Корень сайта в Nginx — каталог `api-server`. Несуществующие пути Nginx отдаёт в `index.php`, поэтому запросы `/api/...` доходят до роутера.
 
-Клиент по адресу http://hello-docker.loc/app/ — страница `api-client/index.html`. Каталог `examples` — отдельные примеры работы с MySQL, Redis и почтой, к API они не относятся.
+Клиент по адресу http://hello-docker.loc/app/ — Angular-приложение из каталога `api-client` (исходники в `api-client/src`, сборка `npm ci && npm run build` пишет файлы в `api-client/dist`, Nginx раздаёт их и отдаёт `index.html` на SPA-маршруты). Старый статический плеер на Plyr лежит в `api-client/legacy/index.html` и открывается по http://hello-docker.loc/app/legacy/. Пошаговый учебник по сборке и раздаче Angular — в `examples/angular/` (http://hello-docker.loc/examples/angular/). Каталог `examples` — отдельные примеры работы с MySQL, Redis и почтой, к API они не относятся.
 
 ## Как устроен запрос
 

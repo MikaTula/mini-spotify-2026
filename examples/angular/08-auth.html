@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 8. Авторизация — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 8</p>
+    <h1>Шаг 8. Авторизация: AuthStore, вход, регистрация, выход</h1>
+    <p class="lead">Сервер выдаёт JWT токен при входе. Дальше фронт хранит его и пользователя и добавляет
+        <code>Authorization: Bearer &lt;токен&gt;</code> к запросам (это делает интерцептор из шага 6).</p>
+
+    <h2>1. Состояние входа: src/app/core/auth/auth.store.ts</h2>
+    <pre><code>interface StoredSession { token: string; user: User; }   // что лежит в localStorage
+const STORAGE_KEY = 'mini-spotify.session';
+
+@Injectable({ providedIn: 'root' })
+export class AuthStore {
+  private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
+
+  // Единственный источник состояния. Снаружи доступен только для чтения.
+  private readonly session = signal&lt;StoredSession | null&gt;(this.readFromStorage());
+
+  readonly token = computed(() =&gt; this.session()?.token ?? null);
+  readonly user = computed(() =&gt; this.session()?.user ?? null);
+  readonly isAuthenticated = computed(() =&gt; this.session() !== null);
+  readonly isAdmin = computed(() =&gt; this.user()?.role === 'admin');
+
+  canEdit(ownerId: number): boolean {
+    return this.isAdmin() || this.user()?.id === ownerId;
+  }
+
+  // Проверка сохранённого токена при старте приложения (вызывается из App).
+  refreshUser(): void {
+    if (!this.isAuthenticated()) return;
+    this.api.getMe().subscribe({
+      next: (user) =&gt; {
+        // Пока шёл запрос, пользователь мог нажать «Выйти» — тогда сессии уже нет.
+        const current = this.session();
+        if (current) this.save({ token: current.token, user });
+      },
+      error: () =&gt; {},   // 401 обработает authInterceptor: clear() + /login
+    });
+  }
+}</code></pre>
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>signal</code></td><td>Реактивное состояние. Шаблон, прочитавший <code>auth.user()</code>, сам перерисуется после входа или выхода.</td></tr>
+        <tr><td><code>computed</code></td><td>Производные значения: <code>token</code>, <code>user</code>, <code>isAuthenticated</code>, <code>isAdmin</code>. Пересчитываются автоматически.</td></tr>
+        <tr><td><code>localStorage</code> (ключ <code>mini-spotify.session</code>)</td><td>Сессия сохраняется после F5 и закрытия вкладки. При старте приложения <code>readFromStorage()</code> читает её обратно; битый JSON игнорируется. Учебный компромисс: JWT в <code>localStorage</code> доступен JS страницы, при XSS его можно украсть; в реальном приложении токен чаще кладут в httpOnly-cookie.</td></tr>
+        <tr><td><code>refreshUser()</code></td><td>Проверяет сохранённый токен на сервере через <code>GET /api/users/me</code> и обновляет данные пользователя (например, роль). Вызывается один раз в конструкторе <code>App</code>. Если токен истёк — сервер ответит 401, <code>authInterceptor</code> очистит сессию и уведёт на <code>/login</code>.</td></tr>
+        <tr><td><code>canEdit(ownerId)</code></td><td>Одно правило для всех страниц: редактировать альбом/песню может владелец (<code>userId === ownerId</code>) или <code>admin</code>.</td></tr>
+        <tr><td><code>isAdmin</code></td><td>Роль берём из <code>user.role</code>, которую вернул сервер при входе. Сервер при каждом запросе всё равно проверяет роль сам.</td></tr>
+    </table>
+
+    <h2>2. Вход</h2>
+    <pre><code>login(email: string, password: string): Observable&lt;User&gt; {
+  return this.api.login(email, password).pipe(
+    tap((session) =&gt; this.save(session)),   // записываем token+user в signal и localStorage
+    map((session) =&gt; session.user),         // компоненту токен не нужен — отдаём только user
+  );
+}
+
+private save(session: AuthSession): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  this.session.set(session);
+}</code></pre>
+    <p>Компонент формы: <code>src/app/features/auth/login.component.ts</code> + <code>.html</code>.
+        Форма на Reactive Forms:</p>
+    <pre><code>// validators и controlError — из core/validation.ts (правила как в LoginRequest.php)
+readonly form = this.fb.nonNullable.group({
+  email: ['', [validators.required, validators.email, validators.max(255)]],
+  password: ['', [validators.required, validators.min(4), validators.max(72)]],
+});
+protected readonly errorOf = controlError;   // текст ошибки поля, как у сервера
+
+submit(): void {
+  if (this.form.invalid || this.loading()) { this.form.markAllAsTouched(); return; }
+  this.loading.set(true);
+  const { email, password } = this.form.getRawValue();
+
+  this.auth.login(email, password).subscribe({
+    next: (user) =&gt; {
+      this.loading.set(false);
+      this.notify.success(`Здравствуйте, ${user.email}`);
+
+      // authGuard кладёт в query-параметр returnUrl адрес, куда пользователь шёл до входа.
+      // Берём только внутренний путь (начинается с одного '/'), иначе — на /albums.
+      const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+      if (returnUrl &amp;&amp; returnUrl.startsWith('/') &amp;&amp; !returnUrl.startsWith('//')) {
+        this.router.navigateByUrl(returnUrl);
+      } else {
+        this.router.navigate(['/albums']);
+      }
+    },
+    // Ошибку (401 Invalid email or password, 403 Need activate user...) уже показал
+    // errorInterceptor розовой плашкой; здесь только снимаем индикатор загрузки.
+    error: () =&gt; { this.loading.set(false); },
+  });
+}</code></pre>
+    <p>Что из этого важно:</p>
+    <ul>
+        <li><code>loading</code> — сигнал; по нему в шаблоне показывается <code>mat-progress-bar</code> и блокируется кнопка.</li>
+        <li>Клиентские валидаторы — только подсказка. Настоящая проверка на сервере; его ответ 401 <code>Invalid email or password</code> показывает <code>errorInterceptor</code> розовой плашкой внизу (шаг 6).</li>
+        <li><code>returnUrl</code> приходит из <code>authGuard</code> (шаг 9): пользователь, которого перенаправили на <code>/login</code> с <code>/songs</code>, после входа вернётся на <code>/songs</code>. Если параметра нет или он не начинается с одного <code>/</code> (защита от перехода на чужой адрес вида <code>//evil.example</code>), открывается <code>/albums</code>. Для этого в компонент добавлен <code>inject(ActivatedRoute)</code>.</li>
+        <li>В шаблоне используется синтаксис <code>@if</code>, <code>&lt;mat-error&gt;</code> показывается при ошибках поля.</li>
+        <li>Пароль можно показать/скрыть: справа в поле стоит кнопка-глаз (<code>&lt;button mat-icon-button matSuffix&gt;</code> внутри <code>mat-form-field</code>). Сигнал <code>showPassword</code> переключает <code>[type]="showPassword() ? 'text' : 'password'"</code> и иконку <code>visibility</code>/<code>visibility_off</code>. Такое же поле — в форме регистрации.</li>
+    </ul>
+
+    <h2>3. Регистрация и активация через Mailpit</h2>
+    <p>Компонент <code>features/auth/register.component.ts</code> вызывает <code>POST /api/auth/register</code>.
+        Особенность API: пользователь создаётся с <code>active: false</code>, и сессия сразу не выдаётся.
+        Сервер отправляет письмо со ссылкой вида <code>http://hello-docker.loc/api/auth/activate?token=...</code>.</p>
+    <p>Поэтому после успешной регистрации форма не логинит пользователя, а показывает подсказку:</p>
+    <pre><code>// register.component.ts: адрес Mailpit стенда вынесен в поле, чтобы не искать по шаблону
+protected readonly mailpitUrl = 'http://127.0.0.1:8025';
+
+// register.component.html
+@if (registeredEmail()) {
+  &lt;p&gt;Пользователь &lt;strong&gt;{{ registeredEmail() }}&lt;/strong&gt; создан, но ещё не активен...&lt;/p&gt;
+  &lt;p&gt;На учебном стенде письма перехватывает Mailpit:
+     &lt;a [href]="mailpitUrl" target="_blank" rel="noopener"&gt;{{ mailpitUrl }}&lt;/a&gt;.&lt;/p&gt;
+  &lt;a mat-flat-button routerLink="/login"&gt;Перейти ко входу&lt;/a&gt;
+}</code></pre>
+    <p>Порядок действий студента: зарегистрироваться → открыть Mailpit (<a href="http://127.0.0.1:8025" target="_blank" rel="noopener">127.0.0.1:8025</a>) →
+        перейти по ссылке из письма (её обрабатывает сам API, Angular тут не участвует) → войти на
+        <code>/app/login</code>. Если войти до активации, сервер ответит 403 <code>Need activate user</code> — этот текст покажет форма.</p>
+    <p>Ограничения формы (<code>email</code>: required, email, max 255; <code>password</code>: required, min 4, max 72)
+        и тексты ошибок (<code>Field is required</code>, <code>Field must be email</code>,
+        <code>Field length must be at least 4</code>...) берутся из <code>core/validation.ts</code> и совпадают с
+        <code>LoginRequest.php</code> / <code>RegisterRequest.php</code>. Подробнее — шаг 11.</p>
+
+    <h2>4. Выход</h2>
+    <pre><code>logout(): void {
+  if (this.token()) {
+    this.api.logout().subscribe({ error: () =&gt; {} });   // просим сервер погасить jti текущего токена
+  }
+  this.clear();                                        // чистим signal и localStorage
+  this.router.navigate(['/login']);
+}</code></pre>
+    <p>Сервер удаляет только текущий токен (<code>jti</code>) — остальные сессии пользователя остаются живы.
+        Даже если запрос logout не удался (например, токен уже истёк), локально мы всё равно выходим, а плашку об
+        ошибке <code>errorInterceptor</code> для <code>/api/auth/logout</code> не показывает (шаг 6).</p>
+
+    <h2>5. Обработка 401</h2>
+    <p>Если токен просрочен или отозван, любой запрос получит 401. <code>authInterceptor</code> вызовет
+        <code>auth.clear()</code> и уведёт на <code>/login</code>, а <code>errorInterceptor</code> (шаг 6) покажет
+        розовую плашку «Сессия истекла. Войдите снова.».
+        Компонентам не нужно проверять 401 в каждом запросе.</p>
+
+    <div class="check">
+        <strong>Проверка:</strong> войдите как <code>demo@hello-docker.loc</code> / <code>secret</code> — в тулбаре
+        появится email и бейдж <code>admin</code>. Обновите страницу (F5) — вход сохранился (при старте
+        <code>App</code> вызывает <code>auth.refreshUser()</code>, и в Network виден <code>GET /api/users/me</code>).
+        Нажмите иконку выхода — вернулись на форму входа.
+    </div>
+
+    <p class="pager">
+        <a href="07-api-service.html">← Шаг 7. Модели и ApiService</a>
+        <a href="09-guards.html">Шаг 9. Guard'ы и права →</a>
+    </p>
+</body>
+</html>

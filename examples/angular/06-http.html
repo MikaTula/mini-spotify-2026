@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 6. HttpClient и интерцептор — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 6</p>
+    <h1>Шаг 6. HttpClient и интерцептор</h1>
+    <p class="lead">Фронт и API живут на одном домене <code>http://hello-docker.loc</code>, поэтому запросы
+        идут по относительным адресам <code>/api/...</code>. Никакого адреса сервера в коде нет, CORS не нужен.</p>
+
+    <h2>1. Подключаем HttpClient в app.config.ts</h2>
+    <pre><code>import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { errorInterceptor } from './core/api/error.interceptor';
+import { authInterceptor } from './core/auth/auth.interceptor';
+
+providers: [
+  provideBrowserGlobalErrorListeners(),
+  provideRouter(routes),
+  provideHttpClient(withInterceptors([authInterceptor, errorInterceptor])),
+]</code></pre>
+    <p><code>provideHttpClient()</code> даёт приложению сервис <code>HttpClient</code>.
+        <code>withInterceptors([...])</code> подключает два перехватчика: <code>authInterceptor</code> (шаг 8)
+        подставляет токен в каждый запрос, а <code>errorInterceptor</code> показывает ошибки сервера (см. ниже).
+        Без этой строки запросы уходили бы без авторизации.</p>
+
+    <h2>2. Особенность PHP-сервера: тело запроса — форма, а не JSON</h2>
+    <p>Сервер разбирает запросы в <code>api-server/src/Utils/RequestUtils.php</code>:</p>
+    <pre><code>if (метод PUT или DELETE) {
+    parse_str(file_get_contents("php://input"), $_PUT);   // тело как application/x-www-form-urlencoded
+} else {
+    $_POST  // для POST — обычная форма
+    $_GET   // для GET — query-строка
+}</code></pre>
+    <p>Поэтому из Angular нельзя просто отправить объект (он уйдёт JSON'ом, а PHP его не увидит).
+        В <code>ApiService</code> тело собирается в <code>HttpParams</code> — <code>HttpClient</code> сам
+        отправит его с <code>Content-Type: application/x-www-form-urlencoded</code>:</p>
+    <pre><code>// POST /api/albums
+this.http.post&lt;Album&gt;('/api/albums', this.params({ name: '...', year: 1970, singerIds: [1, 3] }));
+// уйдёт: name=...&amp;year=1970&amp;singerIds=1%2C3
+
+// DELETE: сервер читает id из ТЕЛА запроса, поэтому params передаём в опцию body
+this.http.delete&lt;void&gt;('/api/albums', { body: this.params({ id }) });
+
+// GET: параметры в URL, как обычно
+this.http.get&lt;Album&gt;('/api/albums', { params: this.params({ id }) });</code></pre>
+
+    <table>
+        <tr><th>Метод</th><th>Куда идут параметры</th><th>Зачем так</th></tr>
+        <tr><td>GET</td><td>query-строка <code>?id=1</code></td><td>Так читает <code>RequestUtils</code> (<code>$_GET</code>).</td></tr>
+        <tr><td>POST</td><td>тело-форма</td><td>PHP кладёт поля формы в <code>$_POST</code>.</td></tr>
+        <tr><td>PUT, DELETE</td><td>тело-форма</td><td>Сервер читает <code>php://input</code> через <code>parse_str</code>. Параметр <code>?id=1</code> в URL для PUT/DELETE сервер не увидит — вернёт 400 «id Required».</td></tr>
+        <tr><td>POST <code>/api/songs/file</code></td><td><code>FormData</code> (multipart)</td><td>Файл нельзя положить в urlencoded-форму. Поля <code>id</code> и <code>file</code> — см. шаг 12.</td></tr>
+    </table>
+
+    <h2>3. Хелпер params() в ApiService</h2>
+    <p>Преобразует объект в <code>HttpParams</code> и знает про массивы:</p>
+    <pre><code>private params(data: object): HttpParams {
+  let params = new HttpParams();
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined) continue;                 // поле не отправляем
+    if (Array.isArray(value)) {
+      params = params.set(key, value.join(','));       // singerIds: [1,3] -> "1,3"
+    } else {
+      params = params.set(key, String(value));
+    }
+  }
+  return params;
+}</code></pre>
+    <ul>
+        <li><code>singerIds</code> сервер принимает строкой через запятую (<code>1,3</code>); пустой массив станет <code>singerIds=</code> — это «очистить исполнителей».</li>
+        <li><code>undefined</code> пропускается: для POST песни без альбома поле <code>albumId</code> не отправляется вовсе.</li>
+        <li><code>null</code> в <code>String(null)</code> дал бы <code>"null"</code>, поэтому сервис сам решает, что слать вместо <code>null</code> (шаг 11, <code>albumId=0</code>).</li>
+    </ul>
+
+    <h2>4. Интерцептор: Authorization: Bearer</h2>
+    <p>Файл <code>src/app/core/auth/auth.interceptor.ts</code>. Это функция, через которую проходит каждый запрос:</p>
+    <pre><code>export const authInterceptor: HttpInterceptorFn = (req, next) =&gt; {
+  const auth = inject(AuthStore);
+  const token = auth.token();
+
+  // 1. Если есть токен — клонируем запрос и добавляем заголовок
+  const authReq = token &amp;&amp; req.url.startsWith('/api/')
+    ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
+    : req;
+
+  return next(authReq).pipe(
+    catchError((error) =&gt; {
+      // 2. Сервер ответил 401 (токен истёк/отозван) — забываем сессию и на /login.
+      //    Текст плашки покажет errorInterceptor (см. следующий раздел).
+      if (error instanceof HttpErrorResponse &amp;&amp; error.status === 401 &amp;&amp;
+          auth.isAuthenticated() &amp;&amp; !req.url.startsWith('/api/auth/login')) {
+        auth.clear();
+        router.navigate(['/login']);
+      }
+      return throwError(() =&gt; error);
+    }),
+  );
+};</code></pre>
+    <table>
+        <tr><th>Деталь</th><th>Зачем</th></tr>
+        <tr><td><code>req.clone(...)</code></td><td>Объект запроса в Angular неизменяемый, поэтому заголовок добавляют к копии.</td></tr>
+        <tr><td>только для <code>/api/</code></td><td>Токен не уходит на сторонние адреса (шрифты, иконки).</td></tr>
+        <tr><td>исключение для <code>/api/auth/login</code></td><td>401 на входе — это неверный пароль; сессию сбрасывать не нужно, а текст <code>Invalid email or password</code> покажет <code>errorInterceptor</code>.</td></tr>
+        <tr><td><code>catchError</code> + <code>throwError</code></td><td>Ошибку пробрасываем дальше: её покажет <code>errorInterceptor</code>, а потом обработает компонент.</td></tr>
+    </table>
+
+    <h2>4а. Интерцептор ошибок: розовая плашка внизу</h2>
+    <p>Файл <code>src/app/core/api/error.interceptor.ts</code>. Ловит ответ 400, 401, 403, 404, 409, 500 и т.д.,
+        а также обрыв связи (<code>status 0</code>), и показывает текст внизу экрана тем же snackbar, что и подтверждения,
+        но с классом <code>error-snackbar</code>. Два исключения: <strong>400 с ошибками полей</strong> плашкой не
+        дублируется (диалог сам пишет текст под каждым полем), а ошибка <strong>выхода из аккаунта</strong> не
+        показывается вовсе — сессию всё равно чистим локально:</p>
+    <pre><code>export const errorInterceptor: HttpInterceptorFn = (req, next) =&gt; {
+  const notify = inject(NotifyService);
+
+  return next(req).pipe(
+    catchError((error: unknown) =&gt; {
+      if (error instanceof HttpErrorResponse &amp;&amp; !req.url.startsWith('/api/auth/logout')) {
+        const apiError = toApiError(error);
+        const hasFieldErrors = !!apiError.fieldErrors &amp;&amp; Object.keys(apiError.fieldErrors).length &gt; 0;
+
+        if (!hasFieldErrors) {
+          notify.error(describeError(req.url, error, apiError));   // розовая плашка
+        }
+      }
+      return throwError(() =&gt; error);                  // ошибка идёт дальше в компонент
+    }),
+  );
+};</code></pre>
+    <table>
+        <tr><th>Ситуация</th><th>Что на плашке</th></tr>
+        <tr><td>401 на <code>/api/auth/login</code></td><td><code>Invalid email or password</code> — текст от API</td></tr>
+        <tr><td>401 на остальных запросах (токен истёк)</td><td><code>Сессия истекла. Войдите снова.</code>; <code>authInterceptor</code> сбрасывает сессию и уводит на <code>/login</code></td></tr>
+        <tr><td>400 от валидатора (<code>fieldErrors</code>)</td><td>Плашки нет: форма показывает текст под конкретным полем (шаг 11)</td></tr>
+        <tr><td>Ошибка <code>POST /api/auth/logout</code></td><td>Плашки нет: выход всё равно происходит локально (шаг 8)</td></tr>
+        <tr><td>403, 404, 409</td><td>Текст от API: <code>Need activate user</code>, <code>No such album</code>, <code>Singer is in use</code> и т.п.</td></tr>
+        <tr><td>500 и другие 5xx</td><td><code>Ошибка сервера (500)</code> — HTML-тело ошибки PHP пользователю не показываем</td></tr>
+        <tr><td>Сервер недоступен</td><td><code>Нет связи с сервером</code></td></tr>
+    </table>
+    <p><code>describeError(url, error, apiError)</code> — вспомогательная функция в том же файле: она выбирает текст для
+        плашки по статусу (<code>0</code>, <code>401</code>, <code>5xx</code>) или берёт <code>apiError.message</code>
+        от API. <code>toApiError()</code> при этом вызывается один раз, а готовый <code>apiError</code> передаётся
+        в <code>describeError</code> параметром.</p>
+    <p>В <code>NotifyService</code> для ошибки передаётся <code>panelClass: 'error-snackbar'</code>. Цвета не заданы жёстко,
+        а взяты из темы Material 3 — в <code>styles.scss</code>:</p>
+    <pre><code>.mat-mdc-snack-bar-container.error-snackbar {
+  --mat-snack-bar-container-color: var(--mat-sys-error);            // розовый фон
+  --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error);   // тёмно-красный текст
+  --mat-snack-bar-button-color: var(--mat-sys-on-error);            // кнопка «Закрыть»
+}</code></pre>
+    <p>Поэтому при смене темы Material цвет плашки меняется вместе с ней. Компоненты больше не вызывают
+        <code>notify.error(...)</code> вручную: в обработчиках <code>error</code> они только сбрасывают свои флаги
+        (например, <code>loading</code>/<code>saving</code>) и показывают ошибки полей <code>fieldErrors</code>.</p>
+
+    <div class="why">
+        <strong>Почему для плеера токен всё равно идёт в URL.</strong> Тег <code>&lt;audio&gt;</code> не умеет добавлять
+        заголовки, поэтому интерцептор тут не поможет. На этот случай у сервера есть
+        <code>GetTokenMiddleware</code>: он берёт <code>get_token</code> из query и превращает в
+        <code>Authorization: Bearer</code> для <code>/api/songs/stream</code> и <code>/api/songs/file</code>.
+        Подробнее — шаг 12.
+    </div>
+
+    <h2>5. Разбор ошибок: core/api/api-error.ts</h2>
+    <p>Сервер ошибается по-разному, а компонентам нужен один текст. <code>toApiError(err)</code> возвращает:</p>
+    <pre><code>interface ApiError {
+  status: number;                              // HTTP-статус: 400, 401, 403, 404, 409...
+  message: string;                             // { "message": "No such album" } или запасной текст
+  fieldErrors: Record&lt;string, string&gt; | null;  // 400 от валидатора: { "name": "Required", "year": "..." }
+}</code></pre>
+    <p>Для <code>status === 0</code> (сервер недоступен) возвращается «Нет связи с сервером». Ошибки валидации
+        формы (шаг 11) кладутся в <code>fieldErrors</code> и показываются под конкретными полями — <code>errorInterceptor</code>
+        видит, что <code>fieldErrors</code> не пуст, и плашку не показывает. Остальные ошибки идут в snackbar.</p>
+
+    <p class="pager">
+        <a href="05-routing.html">← Шаг 5. Маршруты</a>
+        <a href="07-api-service.html">Шаг 7. Модели и ApiService →</a>
+    </p>
+</body>
+</html>

@@ -1,0 +1,53 @@
+// Стили корневого компонента. Файл .scss компилируется Angular при сборке.
+// Цвета берём из переменных :root в src/styles.scss.
+
+// Каркас приложения на grid: первая строка — тулбар по высоте содержимого,
+// вторая — всё остальное на всю оставшуюся высоту экрана.
+:host {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+// Колонки тулбара: логотип, три ссылки, распорка (занимает свободное место),
+// блок пользователя и кнопка выхода. В гостевом режиме последняя колонка пустая.
+.app-toolbar {
+  display: grid;
+  grid-template-columns: auto repeat(3, auto) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  background: var(--surface-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.brand {
+  margin-right: 8px;
+  font-weight: 700;
+  color: var(--brand-color);
+}
+
+// Вложенность SCSS: .user-info и вложенное правило для иконки внутри него.
+.user-info {
+  display: grid;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.role-badge {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--brand-color-strong);
+  color: var(--brand-contrast);
+  font-size: 0.75rem;
+  font-weight: 700;
+}

@@ -1,0 +1,108 @@
+<section class="page" [class.with-player]="playingSong()">
+  <div class="page-header">
+    <h1>Песни</h1>
+    <span class="spacer"></span>
+    <!-- Страница доступна только по authGuard, поэтому кнопку не прячем. -->
+    <button mat-flat-button (click)="openForm(null)">
+      <mat-icon>add</mat-icon>
+      Добавить песню
+    </button>
+  </div>
+<!--<div>-->
+<!--  <hr/>-->
+<!--  <ul>-->
+<!--    <li *ngFor="let item of items">{{item}}</li>-->
+<!--  </ul>-->
+
+<!--  <hr/>-->
+<!--</div>-->
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" />
+  }
+
+  <div class="table-wrap">
+    <table mat-table [dataSource]="songs()">
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Название</th>
+        <td mat-cell *matCellDef="let song">{{ song.name }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="album">
+        <th mat-header-cell *matHeaderCellDef>Альбом</th>
+        <td mat-cell *matCellDef="let song">{{ albumName(song.albumId) }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="singers">
+        <th mat-header-cell *matHeaderCellDef>Исполнители</th>
+        <td mat-cell *matCellDef="let song">
+          @if (song.singerIds.length) {
+            {{ singerNamesFor(song.singerIds) }}
+          } @else {
+            <span class="muted">нет</span>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let song">
+          <button mat-icon-button matTooltip="Слушать" (click)="play(song)">
+            <mat-icon>play_arrow</mat-icon>
+          </button>
+
+          @if (auth.canEdit(song.ownerId)) {
+            <!-- Скрытый input для выбора файла. Кнопка ниже открывает его кликом. -->
+            <input
+              #fileInput
+              type="file"
+              accept="audio/*"
+              hidden
+              (change)="upload(song, fileInput)"
+            />
+            <button
+              mat-icon-button
+              matTooltip="Загрузить аудиофайл"
+              [disabled]="uploadingId() === song.id"
+              (click)="fileInput.click()"
+            >
+              <mat-icon>upload</mat-icon>
+            </button>
+            <button mat-icon-button matTooltip="Изменить" (click)="openForm(song)">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button mat-icon-button matTooltip="Удалить" (click)="remove(song)">
+              <mat-icon>delete</mat-icon>
+            </button>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+  </div>
+
+  @if (!loading() && songs().length === 0) {
+    <p class="muted">Песен пока нет.</p>
+  }
+</section>
+
+<!-- Плеер внизу экрана. Появляется, когда выбрана песня.
+     [src] — URL вида /api/songs/stream?id=1&get_token=<jwt>. -->
+@if (playingSong(); as song) {
+  <div class="player-bar">
+    <span class="player-title">{{ song.name }}</span>
+
+    <!-- autoplay не ставим: запуск делает play()/afterRenderEffect в компоненте. -->
+    <audio #audio [src]="streamUrl()!" controls (error)="onAudioError()"></audio>
+
+    <div class="player-actions">
+      @if (playerError()) {
+        <span class="form-error">{{ playerError() }}</span>
+      }
+      <button mat-icon-button matTooltip="Закрыть плеер" (click)="stop()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+  </div>
+}

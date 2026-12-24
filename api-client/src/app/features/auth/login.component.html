@@ -1,0 +1,54 @@
+<div class="auth-wrap">
+  <mat-card class="auth-card">
+    <mat-card-header>
+      <mat-card-title>Вход в mini-spotify</mat-card-title>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (loading()) {
+        <mat-progress-bar mode="indeterminate" />
+      }
+
+      <form class="form" [formGroup]="form" (ngSubmit)="submit()">
+        <mat-form-field>
+          <mat-label>Email</mat-label>
+          <input matInput type="email" formControlName="email" autocomplete="username" />
+          @if (errorOf(form.controls.email); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Пароль</mat-label>
+          <!-- type переключается сигналом: password (точки) <-> text (открытый текст) -->
+          <input
+            matInput
+            [type]="showPassword() ? 'text' : 'password'"
+            formControlName="password"
+            autocomplete="current-password"
+          />
+          @if (errorOf(form.controls.password); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+          <!-- matSuffix ставит кнопку-глаз справа внутри поля -->
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            [matTooltip]="showPassword() ? 'Скрыть пароль' : 'Показать пароль'"
+            [attr.aria-label]="showPassword() ? 'Скрыть пароль' : 'Показать пароль'"
+            (click)="togglePassword()"
+          >
+            <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+        </mat-form-field>
+
+        <button mat-flat-button type="submit" [disabled]="loading()">Войти</button>
+      </form>
+    </mat-card-content>
+
+    <mat-card-actions>
+      <a mat-button routerLink="/register">Нет аккаунта? Регистрация</a>
+    </mat-card-actions>
+  </mat-card>
+</div>

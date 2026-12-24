@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 7. Модели и ApiService — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 7</p>
+    <h1>Шаг 7. Модели и ApiService</h1>
+    <p class="lead">Компоненты не вызывают <code>HttpClient</code> напрямую. Все адреса и форматы запросов
+        собраны в одном сервисе <code>ApiService</code>, а типы ответов описаны интерфейсами в <code>models.ts</code>.
+        Если сервер поменяет путь — правим одно место.</p>
+
+    <h2>1. Модели: src/app/core/api/models.ts</h2>
+    <p>Поля повторяют ответы из <code>api-docs/public/openapi.yaml</code>:</p>
+    <pre><code>export interface Album { id: number; name: string; year: number; ownerId: number; singerIds: number[]; }
+export interface Song  { id: number; name: string; albumId: number | null; ownerId: number; singerIds: number[]; }
+export interface Singer { id: number; name: string; }
+export interface User  { id: number; email: string; active: boolean; role: string; }
+export interface AuthSession { token: string; user: User; }
+export interface SongFile { songId: number; name: string; size: number; createdAt: string; }
+
+// что отправляем из форм
+export interface AlbumPayload { name: string; year: number; singerIds: number[]; }
+export interface SongPayload  { name: string;  albumId: number | null; singerIds: number[]; }</code></pre>
+    <p>Интерфейсы TypeScript существуют только на этапе компиляции и в JS не попадают — это подсказки
+        редактору и защита от опечаток вроде <code>album.artistId</code> (такого поля у сервера нет).</p>
+
+    <h2>2. Методы ApiService</h2>
+    <p>Файл <code>src/app/core/api/api.service.ts</code>. Сервис помечен <code>@Injectable({ providedIn: 'root' })</code> —
+        Angular создаёт один экземпляр на всё приложение, внедрять его можно через <code>inject(ApiService)</code>.</p>
+    <table>
+        <tr><th>Метод ApiService</th><th>Запрос к API</th><th>Что возвращает</th></tr>
+        <tr><td><code>getAlbums()</code></td><td><code>GET /api/albums/all</code></td><td><code>Album[]</code></td></tr>
+        <tr><td><code>getAlbum(id)</code></td><td><code>GET /api/albums?id=</code></td><td><code>Album</code></td></tr>
+        <tr><td><code>createAlbum(album)</code></td><td><code>POST /api/albums</code></td><td><code>Album</code> (201)</td></tr>
+        <tr><td><code>updateAlbum(id, album)</code></td><td><code>PUT /api/albums</code>, в теле <code>id</code> + поля</td><td><code>Album</code></td></tr>
+        <tr><td><code>deleteAlbum(id)</code></td><td><code>DELETE /api/albums</code>, <code>id</code> в теле</td><td>пусто (204)</td></tr>
+        <tr><td><code>getSongs()</code>, <code>getSong(id)</code></td><td><code>GET /api/songs/all</code>, <code>GET /api/songs?id=</code></td><td><code>Song[]</code>, <code>Song</code></td></tr>
+        <tr><td><code>createSong(song)</code></td><td><code>POST /api/songs</code></td><td><code>Song</code> (201)</td></tr>
+        <tr><td><code>updateSong(id, song)</code></td><td><code>PUT /api/songs</code></td><td><code>Song</code></td></tr>
+        <tr><td><code>deleteSong(id)</code></td><td><code>DELETE /api/songs</code></td><td>пусто (204)</td></tr>
+        <tr><td><code>uploadSongFile(songId, file)</code></td><td><code>POST /api/songs/file</code> (FormData)</td><td><code>SongFile</code> (201)</td></tr>
+        <tr><td><code>songStreamUrl(songId, token)</code></td><td>строка <code>/api/songs/stream?id=..&amp;get_token=..</code></td><td>не запрос, а URL для <code>&lt;audio&gt;</code></td></tr>
+        <tr><td><code>getSingers()</code></td><td><code>GET /api/singers/all</code></td><td><code>Singer[]</code></td></tr>
+        <tr><td><code>createSinger(name)</code></td><td><code>POST /api/singers</code></td><td><code>Singer</code> (201)</td></tr>
+        <tr><td><code>updateSinger(id, name)</code></td><td><code>PUT /api/singers</code></td><td><code>Singer</code></td></tr>
+        <tr><td><code>deleteSinger(id)</code></td><td><code>DELETE /api/singers</code></td><td>пусто (204)</td></tr>
+        <tr><td><code>login(email, password)</code></td><td><code>POST /api/auth/login</code></td><td><code>AuthSession</code> = <code>{ token, user }</code></td></tr>
+        <tr><td><code>register(email, password)</code></td><td><code>POST /api/auth/register</code></td><td><code>User</code> (201, ещё неактивный)</td></tr>
+        <tr><td><code>logout()</code></td><td><code>POST /api/auth/logout</code></td><td>пусто (204)</td></tr>
+        <tr><td><code>getMe()</code></td><td><code>GET /api/users/me</code></td><td><code>User</code> — используется при старте приложения для проверки сохранённого токена (<code>AuthStore.refreshUser()</code>, шаг 8)</td></tr>
+    </table>
+
+    <h2>3. Песня без альбома: разные правила для POST и PUT</h2>
+    <p>В форме песни «Без альбома» — это <code>albumId = null</code>. Сервер ждёт разное:</p>
+    <pre><code>createSong(song: SongPayload): Observable&lt;Song&gt; {
+  // POST: нет поля albumId — песня без альбома. 0 отправить нельзя: будет 404 No such album.
+  return this.http.post&lt;Song&gt;('/api/songs', this.params({ ...song, albumId: song.albumId ?? undefined }));
+}
+
+updateSong(id: number, song: SongPayload): Observable&lt;Song&gt; {
+  // PUT: albumId=0 — команда серверу «отвязать альбом» (записать null).
+  return this.http.put&lt;Song&gt;('/api/songs', this.params({ id, ...song, albumId: song.albumId ?? 0 }));
+}</code></pre>
+    <p>Остальные методы — простые обёртки над <code>http.get/post/put/delete</code>, с комментариями в самом файле.</p>
+
+    <div class="why">
+        <strong>Зачем отдельный сервис, а не <code>http.get</code> в каждом компоненте.</strong>
+        Адреса и особенности PHP-сервера (форма вместо JSON, <code>id</code> в теле DELETE, <code>albumId=0</code>)
+        собраны в одном месте. Страницы просто вызывают <code>api.getAlbums()</code>, <code>api.createSong(...)</code>.
+    </div>
+
+    <p class="pager">
+        <a href="06-http.html">← Шаг 6. HttpClient и интерцептор</a>
+        <a href="08-auth.html">Шаг 8. Авторизация →</a>
+    </p>
+</body>
+</html>

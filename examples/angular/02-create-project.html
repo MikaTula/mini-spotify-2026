@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 2. Создание Angular-проекта — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 2</p>
+    <h1>Шаг 2. Создание Angular-проекта в api-client</h1>
+    <p class="lead">Нужны Node.js 22+ и npm (в проекте проверено на Node 26 и npm 11). Angular CLI запускается
+        через <code>npx</code> и отдельно глобально не ставится.</p>
+
+    <h2>1. Освобождаем api-client</h2>
+    <p>В <code>api-client</code> лежал только старый плеер <code>index.html</code>. Переносим его в
+        подкаталог <code>legacy/</code> — там его и ждёт nginx из шага 1:</p>
+    <pre><code>cd api-client
+mkdir legacy
+git mv index.html legacy/index.html</code></pre>
+
+    <h2>2. Генерируем проект</h2>
+    <p><code>ng new</code> любит пустой каталог, поэтому генерируем во временной папке и переносим содержимое в
+        <code>api-client</code> (включая <code>node_modules</code>).</p>
+    <pre><code># из любого временного каталога
+npx -y @angular/cli@22 new mini-spotify-client ^
+  --style=scss ^
+  --ssr=false ^
+  --skip-git ^
+  --skip-tests ^
+  --routing ^
+  --defaults</code></pre>
+    <p>В PowerShell команды переносятся обратным апострофом, а не <code>^</code>; проще написать одной строкой:</p>
+    <pre><code>npx -y @angular/cli@22 new mini-spotify-client --style=scss --ssr=false --skip-git --skip-tests --routing --defaults</code></pre>
+    <p>Затем перенести всё из <code>mini-spotify-client/</code> в <code>api-client/</code> (кроме <code>README.md</code> —
+        его пишем свой).</p>
+
+    <h3>Что означают ключи</h3>
+    <table>
+        <tr><th>Ключ</th><th>Зачем</th></tr>
+        <tr><td><code>@angular/cli@22</code></td><td>Фиксируем мажорную версию Angular, чтобы у всех студентов было одинаково.</td></tr>
+        <tr><td><code>--style=scss</code></td><td>Все стили компонентов и глобальный <code>styles.scss</code> компилируются из SCSS. Это нужно для темы Material (<code>@use '@angular/material' as mat;</code> — синтаксис Sass), а также позволяет в стилях компонентов использовать вложенность и переменные.</td></tr>
+        <tr><td><code>--ssr=false</code></td><td>Клиентское SPA без серверного рендеринга. Отдачей занимается обычный nginx.</td></tr>
+        <tr><td><code>--skip-git</code></td><td>Git-репозиторий у проекта уже есть, второй не нужен.</td></tr>
+        <tr><td><code>--skip-tests</code></td><td>Учебный проект без unit-тестов: не тратим время на тестовые файлы и настройку раннера.</td></tr>
+        <tr><td><code>--routing</code></td><td>Создать <code>src/app/app.routes.ts</code>, куда мы положим маршруты.</td></tr>
+        <tr><td><code>--defaults</code></td><td>Не задавать вопросы в консоли (в Angular 22 ещё спрашивает про AI-инструменты/стиль).</td></tr>
+    </table>
+
+    <h2>3. Ставим Angular Material</h2>
+    <p>Из каталога <code>api-client</code>:</p>
+    <pre><code>npm install @angular/material @angular/cdk</code></pre>
+    <p>Пакеты попадают в <code>package.json</code> → <code>dependencies</code> и в <code>package-lock.json</code>.
+        <code>@angular/cdk</code> — база, на которой работают диалоги, таблицы, toolbar и остальные компоненты Material.</p>
+
+    <h2>Что появилось в api-client</h2>
+    <div class="filetree">api-client/
+├── angular.json          настройки сборки (шаг 3)
+├── package.json          скрипты и зависимости, package-lock.json — точные версии
+├── tsconfig.json         настройки TypeScript
+├── .gitignore            node_modules, dist, .angular — не коммитятся
+├── public/               статика как есть: favicon.ico и т.п.
+├── legacy/index.html     старый плеер (перенесли из index.html)
+└── src/
+    ├── index.html        единственная HTML-страница SPA, внутри &lt;app-root&gt;
+    ├── main.ts           bootstrapApplication(App, appConfig) — старт приложения
+    ├── styles.scss       глобальные стили и тема Material (шаг 4)
+    └── app/
+        ├── app.ts / app.html / app.scss  корневой компонент (тулбар + &lt;router-outlet&gt;)
+        ├── app.config.ts                 глобальные провайдеры (router, http)
+        └── app.routes.ts                 маршруты</div>
+
+    <div class="why">
+        <strong>Зачем <code>.gitignore</code>.</strong> <code>node_modules</code> и <code>dist</code> в репозиторий не коммитят:
+        зависимости восстанавливаются командой <code>npm ci</code> по <code>package-lock.json</code>, а
+        <code>dist</code> каждый собирает сам командой <code>npm run build</code>. В <code>.gitignore</code> Angular-проекта
+        это уже прописано (<code>/node_modules</code>, <code>/dist</code>, <code>/.angular/cache</code>).
+    </div>
+
+    <div class="check">
+        <strong>Проверка:</strong> <code>ls api-client</code> показывает <code>angular.json</code>, <code>package.json</code>,
+        <code>src</code>, <code>legacy</code>, <code>node_modules</code>. <code>legacy/index.html</code> по-прежнему открывается на
+        <code>/app/legacy/</code>.
+    </div>
+
+    <p class="pager">
+        <a href="01-nginx.html">← Шаг 1. Nginx</a>
+        <a href="03-build-config.html">Шаг 3. Настройка сборки →</a>
+    </p>
+</body>
+</html>

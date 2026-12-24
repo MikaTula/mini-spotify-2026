@@ -1,0 +1,29 @@
+<mat-toolbar class="app-toolbar">
+  <span class="brand">mini-spotify</span>
+
+  <!-- Ссылки навигации. routerLinkActive подсвечивает активный раздел классом. -->
+  <a mat-button routerLink="/albums" routerLinkActive="active-link">Альбомы</a>
+  <a mat-button routerLink="/songs" routerLinkActive="active-link">Песни</a>
+  <a mat-button routerLink="/singers" routerLinkActive="active-link">Исполнители</a>
+
+  <span class="spacer"></span>
+
+  @if (auth.isAuthenticated()) {
+    <span class="user-info" [matTooltip]="'Роль: ' + auth.user()?.role">
+      <mat-icon>person</mat-icon>
+      {{ auth.user()?.email }}
+      @if (auth.isAdmin()) {
+        <span class="role-badge">admin</span>
+      }
+    </span>
+    <button mat-icon-button matTooltip="Выйти" (click)="auth.logout()">
+      <mat-icon>logout</mat-icon>
+    </button>
+  } @else {
+    <a mat-button routerLink="/login" routerLinkActive="active-link">Войти</a>
+  }
+</mat-toolbar>
+
+<main>
+  <router-outlet />
+</main>

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 11. Формы в диалогах и CRUD — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 11</p>
+    <h1>Шаг 11. Формы в диалогах и CRUD</h1>
+    <p class="lead">Создание и изменение записей происходят во всплывающем диалоге Material с формой.
+        Один и тот же компонент диалога работает и на создание, и на изменение — всё зависит от того,
+        передали ли ему существующую запись.</p>
+
+    <h2>1. Как открывается диалог</h2>
+    <p>В компоненте страницы (например, <code>albums-page.component.ts</code>):</p>
+    <pre><code>openForm(album: Album | null): void {
+  // album === null — создание; иначе — редактирование
+  const ref = this.dialog.open(AlbumFormDialogComponent, {
+    // исполнителей страница уже загрузила для таблицы — передаём их в диалог
+    data: { album, singers: this.singers() },
+    autoFocus: 'first-tabbable',
+  });
+
+  // Диалог вернёт true, если запись сохранилась
+  ref.afterClosed().subscribe((saved: boolean | undefined) =&gt; {
+    if (saved) {
+      this.notify.success(album ? 'Альбом обновлён' : 'Альбом создан');
+      this.load();   // перечитать список с сервера
+    }
+  });
+}</code></pre>
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>MatDialog.open(Component, { data })</code></td><td>Открывает компонент как модальное окно. <code>data</code> диалог получает через <code>inject(MAT_DIALOG_DATA)</code>.</td></tr>
+        <tr><td><code>ref.afterClosed()</code></td><td>Сюда приходит результат <code>dialogRef.close(true/false)</code>: <code>true</code> — сохранили, <code>false</code> — отмена. Страница сама решает, показать сообщение и перечитать список.</td></tr>
+        <tr><td>Данные для списков</td><td>Оба диалога получают справочники через <code>data</code>: диалогу песни страница передаёт <code>albums</code> и <code>singers</code>, диалогу альбома — <code>singers</code> (их страница уже загрузила для таблицы). Лишних запросов нет, <code>ngOnInit</code> в диалогах не нужен.</td></tr>
+    </table>
+
+    <h2>2. Форма диалога</h2>
+    <p><code>album-form-dialog.component.ts</code>:</p>
+    <pre><code>export interface AlbumDialogData {
+  album: Album | null;
+  singers: Singer[];   // справочник, переданный страницей (см. openForm выше)
+}
+
+export class AlbumFormDialogComponent {
+  private readonly api = inject(ApiService);
+  private readonly fb = inject(FormBuilder);
+  protected readonly dialogRef = inject(MatDialogRef&lt;AlbumFormDialogComponent&gt;);
+  protected readonly data = inject&lt;AlbumDialogData&gt;(MAT_DIALOG_DATA);
+
+  readonly saving = signal(false);
+  readonly fieldErrors = signal&lt;Record&lt;string, string&gt;&gt;({});   // ошибки полей от сервера (400)
+
+  // Правила — как в AlbumRequest.php: name (required, max:20), year (required, int),
+  // singerIds (ids; пустой список допустим). validators — из core/validation.ts.
+  // validators.name(20) проверяет имя после trim — ровно то, что уйдёт на сервер.
+  readonly form = this.fb.nonNullable.group({
+    name: [this.data.album?.name ?? '', [validators.name(20)]],
+    year: [this.data.album?.year ?? new Date().getFullYear(), [validators.required, validators.int]],
+    singerIds: [this.data.album?.singerIds ?? [], [validators.ids]],
+  });
+
+  // Текст ошибки поля (тот же, что у сервера) и matcher, который показывает
+  // в том числе ошибки полей из ответа 400 (fieldErrors).
+  protected readonly errorOf = controlError;
+  protected readonly matcherFor = createServerErrorMatcher(this.fieldErrors);
+
+  save(): void {
+    if (this.form.invalid || this.saving()) { this.form.markAllAsTouched(); return; }
+
+    const value = this.form.getRawValue();
+    const payload = { name: value.name.trim(), year: Number(value.year), singerIds: value.singerIds };
+
+    this.saving.set(true);
+    const request = this.data.album
+      ? this.api.updateAlbum(this.data.album.id, payload)   // PUT
+      : this.api.createAlbum(payload);                      // POST
+
+    request.subscribe({
+      next: () =&gt; { this.saving.set(false); this.dialogRef.close(true); },
+      error: (err) =&gt; {
+        this.saving.set(false);
+        // 400: ошибки по полям покажем под полями; общий текст (404/409/500...)
+        // уже показал errorInterceptor розовой плашкой внизу (шаг 6).
+        this.fieldErrors.set(toApiError(err).fieldErrors ?? {});
+      },
+    });
+  }
+}</code></pre>
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>data.album?.name ?? ''</code></td><td>При изменении поля заполнены текущими значениями, при создании — пустые/по умолчанию.</td></tr>
+        <tr><td><code>validators.name(20)</code>, <code>validators.required</code>, <code>validators.int</code>, <code>validators.ids</code></td><td>Повторяют правила сервера из <code>core/validation.ts</code>: имя не пустое и до 20 байт (после <code>trim()</code>), год — целое, исполнители — список id. У песни имя до 80 байт, у исполнителя — до 80 байт, у пароля 4..72 байта.</td></tr>
+        <tr><td><code>fieldErrors</code></td><td>Ответ 400 от сервера — объект <code>{ "name": "Field is required", "year": "..." }</code>. В шаблоне под каждым полем показывается <code>errorOf(control) || fieldErrors()[поле]</code>, а <code>[errorStateMatcher]="matcherFor('name')"</code> на самом <code>input</code>/<code>mat-select</code> заставляет <code>&lt;mat-error&gt;</code> появиться даже при серверной ошибке по внешне валидному полю.</td></tr>
+        <tr><td>Общие ошибки (404, 409, 403, 500)</td><td>Их показывает <code>errorInterceptor</code> розовой плашкой внизу — в диалоге для них ничего выводить не нужно.</td></tr>
+        <tr><td><code>saving</code></td><td>Пока запрос идёт, кнопка «Сохранить» заблокирована, сверху видна полоска прогресса — двойной отправки нет.</td></tr>
+        <tr><td><code>dialogRef.close(true)</code></td><td>Сигнал странице: сохранено, можно перечитывать список.</td></tr>
+    </table>
+
+    <h2>2а. Валидаторы совпадают с бэкендом</h2>
+    <p>Правила форм собраны в <code>src/app/core/validation.ts</code> и повторяют <code>api-server/src/Http/Request.php</code>
+        и его валидаторы. Тексты ошибок — дословно как отдаёт сервер (400), поэтому подсказка под полем одинаковая
+        и до отправки, и в ответе API:</p>
+    <table>
+        <tr><th>Правило сервера</th><th>Валидатор Angular</th><th>Текст ошибки</th></tr>
+        <tr><td><code>required</code></td><td><code>validators.required</code></td><td><code>Field is required</code></td></tr>
+        <tr><td><code>email</code></td><td><code>validators.email</code></td><td><code>Field must be email</code></td></tr>
+        <tr><td><code>min:N</code> (strlen)</td><td><code>validators.min(N)</code></td><td><code>Field length must be at least N</code></td></tr>
+        <tr><td><code>max:N</code> (strlen)</td><td><code>validators.max(N)</code></td><td><code>Field length must be no more than N</code></td></tr>
+        <tr><td><code>int</code></td><td><code>validators.int</code></td><td><code>Field must be int</code></td></tr>
+        <tr><td><code>ids</code></td><td><code>validators.ids</code></td><td><code>Field must be ids</code></td></tr>
+        <tr><td><code>max:255</code> для email</td><td><code>validators.max(255)</code></td><td><code>Field length must be no more than 255</code></td></tr>
+        <tr><td><code>required</code> + <code>max:N</code> для имени</td><td><code>validators.name(N)</code></td><td><code>Field is required</code> / <code>Field length must be no more than N</code></td></tr>
+    </table>
+    <p>Где какие правила:</p>
+    <table>
+        <tr><th>Форма</th><th>Поля и правила</th></tr>
+        <tr><td>Вход / регистрация (<code>LoginRequest</code>, <code>RegisterRequest</code>)</td><td><code>email</code>: required, email, max 255; <code>password</code>: required, min 4, max 72</td></tr>
+        <tr><td>Альбом (<code>AlbumRequest</code>)</td><td><code>name</code>: name(20); <code>year</code>: required, int; <code>singerIds</code>: ids</td></tr>
+        <tr><td>Песня (<code>SongRequest</code>)</td><td><code>name</code>: name(80); <code>albumId</code>: int (пусто = без альбома); <code>singerIds</code>: ids</td></tr>
+        <tr><td>Исполнитель (<code>SingerRequest</code>)</td><td><code>name</code>: name(80)</td></tr>
+    </table>
+    <div class="why">
+        <strong>Почему для имён отдельный <code>validators.name(N)</code>.</strong> Форма отправляет
+        <code>value.name.trim()</code>, а обычные <code>required</code> и <code>max</code> проверяли бы сырой ввод:
+        имя из одних пробелов прошло бы проверку и ушло на сервер пустой строкой, а пробел в конце считался бы
+        в длину. <code>validators.name(N)</code> проверяет ровно то, что уйдёт на сервер, — строку после
+        <code>trim()</code> — и возвращает те же ключи ошибок <code>required</code>/<code>max</code>, поэтому
+        <code>controlError()</code> выводит привычные тексты. Важно и для сервера: в <code>PUT</code>-запросах
+        песен и исполнителей правило <code>name</code> на бэкенде не задано, так что пустое имя при редактировании
+        отсекает именно форма.
+    </div>
+    <div class="why">
+        <strong>Почему длина считается в байтах.</strong> В PHP <code>strlen()</code> возвращает байты, а не символы:
+        кириллица в UTF-8 — 2 байта на букву. Поэтому <code>max:20</code> для альбома пропустит 20 латинских букв
+        или только 10 кириллических. Наш <code>validators.max(N)</code> считает длину через
+        <code>new TextEncoder().encode(value).length</code> — ровно так же, как сервер. Из-за этого у полей
+        убран атрибут <code>maxlength</code> (он считает символы и не дал бы ввести текст, который сервер бы принял,
+        или наоборот).<br>
+        <strong>Ошибки сервера по полю.</strong> Если 400 всё же пришёл с <code>fieldErrors</code> (например, правило
+        на сервере изменилось), текст окажется под полем: <code>[errorStateMatcher]="matcherFor('name')"</code>
+        в Material 22 вешается на сам <code>input matInput</code> / <code>mat-select</code> и учитывает
+        <code>fieldErrors</code>.
+    </div>
+
+    <h2>3. Шаблон диалога</h2>
+    <pre><code>&lt;h2 mat-dialog-title&gt;{{ data.album ? 'Изменить альбом' : 'Новый альбом' }}&lt;/h2&gt;
+&lt;mat-dialog-content&gt;
+  &lt;form class="form" [formGroup]="form" (ngSubmit)="save()"&gt;
+    &lt;mat-form-field&gt;
+      &lt;mat-label&gt;Название&lt;/mat-label&gt;
+      &lt;input matInput formControlName="name" [errorStateMatcher]="matcherFor('name')"&gt;
+      @if (errorOf(form.controls.name) || fieldErrors()['name']; as message) {
+        &lt;mat-error&gt;{{ message }}&lt;/mat-error&gt;
+      }
+    &lt;/mat-form-field&gt;
+
+    &lt;mat-form-field&gt;
+      &lt;mat-label&gt;Исполнители&lt;/mat-label&gt;
+      &lt;mat-select formControlName="singerIds" [errorStateMatcher]="matcherFor('singerIds')" multiple&gt;
+        @for (singer of data.singers; track singer.id) {
+          &lt;mat-option [value]="singer.id"&gt;{{ singer.name }}&lt;/mat-option&gt;
+        }
+      &lt;/mat-select&gt;
+    &lt;/mat-form-field&gt;
+  &lt;/form&gt;
+&lt;/mat-dialog-content&gt;
+&lt;mat-dialog-actions align="end"&gt;
+  &lt;button mat-button (click)="dialogRef.close(false)"&gt;Отмена&lt;/button&gt;
+  &lt;button mat-flat-button [disabled]="saving()" (click)="save()"&gt;Сохранить&lt;/button&gt;
+&lt;/mat-dialog-actions&gt;</code></pre>
+    <p><code>&lt;mat-select multiple&gt;</code> с <code>formControlName="singerIds"</code> хранит в контроле массив id — ровно то,
+        что ждёт <code>ApiService</code> (он склеит его в <code>singerIds=1,3</code>).</p>
+
+    <h2>4. Особенности диалога песни</h2>
+    <ul>
+        <li>Поле «Альбом» — <code>mat-select</code> с первым пунктом <code>&lt;mat-option [value]="null"&gt;Без альбома&lt;/mat-option&gt;</code>.
+            В форме это <code>albumId: number | null</code>.</li>
+        <li>При создании без альбома поле <code>albumId</code> не уходит на сервер совсем, при изменении — превращается в
+            <code>albumId=0</code> («отвязать альбом»). Это делает <code>ApiService.createSong</code> / <code>updateSong</code> (шаг 7).</li>
+        <li><code>singerIds</code> всегда отправляется, поэтому снятие всех исполнителей в форме реально очищает список на сервере.</li>
+        <li>Справочники <code>albums</code> и <code>singers</code> приходят в диалог песни через <code>data</code>
+            (<code>SongDialogData</code>), как и в диалог альбома, — одинаковый приём в обеих формах.</li>
+    </ul>
+
+    <h2>5. Удаление</h2>
+    <pre><code>remove(album: Album): void {
+  if (!confirm(`Удалить альбом «${album.name}»? Песни останутся, но без альбома.`)) return;
+
+  this.api.deleteAlbum(album.id).subscribe({
+    next: () =&gt; { this.notify.success('Альбом удалён'); this.load(); },
+    error: () =&gt; {},   // текст ошибки уже показал errorInterceptor
+  });
+}</code></pre>
+    <p>Для подтверждения достаточно встроенного <code>confirm()</code> — так в коде видно, что это обычное действие
+        перед запросом. Сообщения и ошибки показывает <code>NotifyService</code> (snackbar).</p>
+    <table>
+        <tr><th>Ситуация</th><th>Что придёт от сервера</th><th>Что увидит пользователь</th></tr>
+        <tr><td>Удалить альбом</td><td>204; песни остаются с <code>albumId = null</code></td><td>«Альбом удалён», в песнях вместо альбома «—»</td></tr>
+        <tr><td>Удалить исполнителя, который есть у альбома или песни</td><td>409 <code>Singer is in use</code></td><td>Snackbar «Singer is in use»</td></tr>
+        <tr><td>Изменить чужую запись (в обход скрытых кнопок)</td><td>403 <code>Not the album owner</code></td><td>Розовая плашка внизу с текстом ошибки</td></tr>
+        <tr><td>Указать несуществующий id исполнителя</td><td>404 <code>No such singer</code></td><td>Розовая плашка внизу с текстом ошибки</td></tr>
+        <tr><td>Пустое имя (в том числе из пробелов) / неверный год</td><td>Запрос не уходит: форма невалидна (<code>validators.name</code>, <code>validators.required</code>, <code>validators.int</code>)</td><td>Красный текст под конкретным полем, без запроса и без плашки</td></tr>
+        <tr><td>400 с ошибками полей от сервера (правило на сервере изменилось)</td><td>400 с <code>fieldErrors</code></td><td>Текст под конкретным полем; розовой плашки нет — <code>errorInterceptor</code> её не дублирует</td></tr>
+    </table>
+
+    <div class="check">
+        <strong>Проверка:</strong> на <code>/app/albums</code> нажмите «Добавить альбом», заполните название, год
+        и выберите исполнителей — запись появится в таблице. Затем «Изменить» и «Удалить». То же для песен и исполнителей.
+    </div>
+
+    <p class="pager">
+        <a href="10-lists.html">← Шаг 10. Страницы-списки</a>
+        <a href="12-player-upload.html">Шаг 12. Загрузка файла и плеер →</a>
+    </p>
+</body>
+</html>

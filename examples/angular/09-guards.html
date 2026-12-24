@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 9. Guard'ы и права — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 9</p>
+    <h1>Шаг 9. Guard'ы и права на кнопки</h1>
+    <p class="lead">Guard — это функция, которая решает, можно ли открыть маршрут. Нам нужно два:
+        не пускать без входа в каталог и не показывать формы входа уже вошедшему пользователю.</p>
+
+    <h2>1. src/app/core/auth/auth.guard.ts</h2>
+    <pre><code>// Маршруты каталога: без сессии — на /login и запоминаем, куда шёл пользователь
+export const authGuard: CanActivateFn = (_route, state) =&gt; {
+  const auth = inject(AuthStore);
+  const router = inject(Router);
+  return auth.isAuthenticated()
+    ? true
+    : router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+};
+
+// /login и /register: если уже вошли — в каталог
+export const guestGuard: CanActivateFn = () =&gt; {
+  const auth = inject(AuthStore);
+  const router = inject(Router);
+  return auth.isAuthenticated() ? router.createUrlTree(['/albums']) : true;
+};</code></pre>
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>inject(AuthStore)</code> внутри функции</td><td>Guard — не класс, зависимости берём через <code>inject()</code>.</td></tr>
+        <tr><td><code>state.url</code> и <code>returnUrl</code></td><td>Второй параметр <code>CanActivateFn</code> — <code>state</code> — знает адрес, куда пользователь пытался попасть (например, <code>/songs</code>). Guard возвращает <code>/login?returnUrl=%2Fsongs</code>, а <code>LoginComponent</code> после входа уводит по этому адресу (шаг 8).</td></tr>
+        <tr><td><code>true</code></td><td>Маршрут разрешён, компонент откроется.</td></tr>
+        <tr><td><code>router.createUrlTree([...])</code></td><td>Маршрут запрещён, Router выполнит переход по указанному адресу.</td></tr>
+        <tr><td>Подключение</td><td>В <code>app.routes.ts</code> у маршрута: <code>canActivate: [authGuard]</code> или <code>[guestGuard]</code> (шаг 5).</td></tr>
+    </table>
+
+    <div class="why">
+        <strong>Это защита интерфейса, а не безопасности.</strong> Guard не даёт пользователю случайно попасть на страницу,
+        куда он ещё не вошёл. Настоящая защита — на сервере: без токена он вернёт 401, чужому владельцу — 403.
+        Любой запрос можно отправить и мимо Angular (curl), поэтому сервер проверяет права сам.
+    </div>
+
+    <h2>2. Права на кнопки в таблицах</h2>
+    <p>Правило одно — <code>AuthStore.canEdit(ownerId)</code> (шаг 8): владелец записи или <code>admin</code>.
+        Кнопки «Изменить» и «Удалить» оборачиваем в <code>@if</code>:</p>
+    <pre><code>&lt;!-- Альбомы и песни --&gt;
+@if (auth.canEdit(album.ownerId)) {
+  &lt;button mat-icon-button (click)="openForm(album)"&gt;&lt;mat-icon&gt;edit&lt;/mat-icon&gt;&lt;/button&gt;
+  &lt;button mat-icon-button (click)="remove(album)"&gt;&lt;mat-icon&gt;delete&lt;/mat-icon&gt;&lt;/button&gt;
+}
+
+&lt;!-- Исполнители: владельца нет, менять может любой вошедший, а страница и так за authGuard --&gt;
+&lt;button mat-icon-button (click)="openForm(singer)"&gt;&lt;mat-icon&gt;edit&lt;/mat-icon&gt;&lt;/button&gt;</code></pre>
+    <p>Кнопки «Добавить альбом» / «Добавить песню» / «Добавить исполнителя» показываются всегда: на эти страницы
+        нельзя попасть без входа — за это отвечает <code>authGuard</code>. Поэтому проверять
+        <code>auth.isAuthenticated()</code> в шаблонах страниц не нужно (такие проверки остались только в тулбаре,
+        который виден на всех страницах, включая <code>/login</code>).</p>
+
+    <h2>Кто что может в mini-spotify</h2>
+    <table>
+        <tr><th>Действие</th><th>Кто может</th><th>Ответ сервера чужому</th></tr>
+        <tr><td>Смотреть альбомы, песни, исполнителей</td><td>API — все, наш фронт — только вошедшие (guard)</td><td>—</td></tr>
+        <tr><td>Создать альбом или песню</td><td>любой активный пользователь; владельцем становится он сам (<code>ownerId</code>)</td><td>401/403</td></tr>
+        <tr><td>Изменить/удалить альбом или песню</td><td>владелец или <code>admin</code></td><td>403 <code>Not the album owner</code> / <code>Not the song owner</code></td></tr>
+        <tr><td>Загрузить файл песни</td><td>владелец или <code>admin</code></td><td>403</td></tr>
+        <tr><td>Исполнители: создать/изменить/удалить</td><td>любой активный пользователь</td><td>—</td></tr>
+        <tr><td>Удалить исполнителя, который указан в альбоме/песне</td><td>нельзя</td><td>409 <code>Singer is in use</code></td></tr>
+    </table>
+
+    <div class="check">
+        <strong>Проверка:</strong> без входа прямой заход на
+        <a href="http://hello-docker.loc/app/albums" target="_blank" rel="noopener">/app/albums</a>
+        перенаправляет на <code>/app/login?returnUrl=%2Falbums</code>. Войдите как <code>mk@example.com</code> / <code>12345</code>
+        (роль user) — приложение вернёт вас на <code>/app/albums</code>: у чужих альбомов и песен кнопок правки нет,
+        у исполнителей — есть.
+    </div>
+
+    <p class="pager">
+        <a href="08-auth.html">← Шаг 8. Авторизация</a>
+        <a href="10-lists.html">Шаг 10. Страницы-списки →</a>
+    </p>
+</body>
+</html>

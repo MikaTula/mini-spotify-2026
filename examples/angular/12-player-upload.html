@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Шаг 12. Загрузка файла и плеер — учебник mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="index.html">Содержание</a> / Шаг 12</p>
+    <h1>Шаг 12. Загрузка файла и плеер</h1>
+    <p class="lead">У песни может быть один аудиофайл. Владелец песни (или admin) загружает его кнопкой с иконкой
+        загрузки, а слушать можно кнопкой с иконкой play — снизу появляется плеер.</p>
+
+    <h2>1. Загрузка файла</h2>
+    <p>В шаблоне страницы песен (<code>songs-page.component.html</code>) рядом с кнопками:</p>
+    <pre><code>&lt;input #fileInput type="file" accept="audio/*" hidden (change)="upload(song, fileInput)"&gt;
+&lt;button mat-icon-button matTooltip="Загрузить аудиофайл"
+        [disabled]="uploadingId() === song.id"
+        (click)="fileInput.click()"&gt;
+  &lt;mat-icon&gt;upload&lt;/mat-icon&gt;
+&lt;/button&gt;</code></pre>
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>&lt;input type="file" hidden&gt;</code></td><td>Нативный выбор файла. Прячем его, а показываем кнопку-иконку; <code>fileInput.click()</code> открывает диалог выбора файла.</td></tr>
+        <tr><td><code>(change)="upload(song, fileInput)"</code></td><td>Событие срабатывает, когда пользователь выбрал файл; передаём сам input, чтобы взять <code>files[0]</code> и потом очистить.</td></tr>
+        <tr><td><code>accept="audio/*"</code></td><td>В диалоге выбора сразу предлагаются аудиофайлы.</td></tr>
+        <tr><td><code>[disabled]="uploadingId() === song.id"</code></td><td>Пока файл этой песни грузится, повторно нажать нельзя.</td></tr>
+    </table>
+    <p>Метод в компоненте:</p>
+    <pre><code>upload(song: Song, input: HTMLInputElement): void {
+  const file = input.files?.[0];
+  if (!file) return;
+
+  this.uploadingId.set(song.id);
+  this.api.uploadSongFile(song.id, file).subscribe({
+    next: (info) =&gt; {
+      this.uploadingId.set(null);
+      input.value = '';   // чтобы можно было выбрать тот же файл ещё раз
+      this.notify.success(`Файл «${info.name}» загружен (${info.size} байт)`);
+    },
+    error: () =&gt; {
+      // Ошибку уже показал errorInterceptor; здесь только сбрасываем состояние.
+      this.uploadingId.set(null);
+      input.value = '';
+    },
+  });
+}</code></pre>
+    <p>В <code>ApiService.uploadSongFile</code> форма собирается через <code>FormData</code>:</p>
+    <pre><code>const form = new FormData();
+form.append('id', String(songId));   // сервер ждёт поле id и поле file
+form.append('file', file);
+return this.http.post&lt;SongFile&gt;('/api/songs/file', form);</code></pre>
+    <p><code>Content-Type: multipart/form-data</code> с boundary браузер выставит сам — вручную заголовок задавать нельзя,
+        иначе сервер не сможет разобрать файл. Максимальный размер запроса в nginx — <code>client_max_body_size 128m</code>.
+        Повторная загрузка заменяет файл песни.</p>
+
+    <h2>2. Плеер</h2>
+    <p>Почему плеер сделан именно так:</p>
+    <div class="why">
+        <strong>Тег <code>&lt;audio&gt;</code> не умеет отправлять заголовок <code>Authorization</code>.</strong>
+        Поэтому обычный интерцептор с <code>Bearer</code> для аудио не работает. Сервер это предусмотрел:
+        у <code>GET /api/songs/stream</code> первым стоит <code>GetTokenMiddleware</code> — он берёт токен из
+        query-параметра <code>get_token</code> и подставляет в <code>Authorization</code>. Поэтому URL плеера:
+        <code>/api/songs/stream?id=1&amp;get_token=&lt;jwt&gt;</code>.<br>
+        Это учебный компромисс: адрес с токеном может попасть в логи nginx и историю браузера. В реальном
+        приложении вместо токена в URL выдают короткоживущий одноразовый ключ или cookie.
+    </div>
+    <p>URL собирает <code>ApiService.songStreamUrl</code>:</p>
+    <pre><code>songStreamUrl(songId: number, token: string): string {
+  const query = new HttpParams().set('id', String(songId)).set('get_token', token);
+  return `/api/songs/stream?${query.toString()}`;
+}</code></pre>
+    <p>Состояние плеера в <code>songs-page.component.ts</code>:</p>
+    <pre><code>readonly playingSong = signal&lt;Song | null&gt;(null);
+readonly streamUrl = signal&lt;string | null&gt;(null);   // обычная относительная строка URL
+readonly playerError = signal&lt;string | null&gt;(null);
+
+// Ссылка на &lt;audio&gt; из шаблона (#audio). Элемент существует, пока выбрана песня.
+private readonly audio = viewChild&lt;ElementRef&lt;HTMLAudioElement&gt;&gt;('audio');
+
+constructor() {
+  // Срабатывает ПОСЛЕ отрисовки, когда в DOM уже есть &lt;audio&gt; с новым src.
+  // Атрибута autoplay недостаточно: после ручной паузы браузер не запускает
+  // следующий трек сам, поэтому зовём play() явно.
+  afterRenderEffect(() =&gt; {
+    const song = this.playingSong();
+    const audio = this.audio()?.nativeElement;
+    if (song &amp;&amp; audio) {
+      audio.play().catch(() =&gt; {});   // отказ обработает onAudioError()
+    }
+  });
+}
+
+play(song: Song): void {
+  const token = this.auth.token();
+  if (!token) return;
+
+  this.playerError.set(null);
+
+  // Эта же песня уже в плеере (например, на паузе): URL не меняется,
+  // поэтому просто продолжаем воспроизведение.
+  if (this.playingSong()?.id === song.id) {
+    this.audio()?.nativeElement.play().catch(() =&gt; {});
+    return;
+  }
+
+  this.playingSong.set(song);
+  // /api/songs/stream?id=5&amp;get_token=...
+  this.streamUrl.set(this.api.songStreamUrl(song.id, token));
+}
+
+stop(): void {
+  this.audio()?.nativeElement.pause();
+  this.playingSong.set(null);
+  this.streamUrl.set(null);
+  this.playerError.set(null);
+}
+
+onAudioError(): void {
+  this.playerError.set('Не удалось воспроизвести: файл не загружен или формат не поддерживается');
+}</code></pre>
+    <table>
+        <tr><th>Что</th><th>Зачем</th></tr>
+        <tr><td><code>playingSong</code></td><td>Какая песня выбрана. Пока не <code>null</code>, внизу показывается панель плеера (<code>@if (playingSong(); as song)</code>).</td></tr>
+        <tr><td><code>streamUrl</code></td><td>Готовая строка для <code>&lt;audio [src]="streamUrl()!" controls&gt;</code>. Это относительный URL своего же сайта — Angular пропускает его в <code>[src]</code> без <code>DomSanitizer</code>. <strong>Не</strong> оборачивайте его в <code>bypassSecurityTrustResourceUrl</code>: он возвращает <code>SafeResourceUrl</code>, а для <code>src</code> у <code>&lt;audio&gt;</code> Angular 22 ждёт <code>SafeUrl</code>; при несовпадении в атрибут попадёт строка <code>SafeValue must use [property]=binding: ...</code> и плеер получит ошибку <code>DEMUXER_ERROR_COULD_NOT_OPEN</code>. Если санитайзер всё же нужен, берите <code>bypassSecurityTrustUrl</code>.</td></tr>
+        <tr><td><code>(error)="onAudioError()"</code></td><td>Событие <code>&lt;audio&gt;</code> при ошибке загрузки: например, у песни ещё не загружен файл (сервер ответит 404) или формат не поддерживается браузером. Показываем текст в панели плеера.</td></tr>
+        <tr><td><code>viewChild('audio')</code></td><td>Signal-запрос к элементу шаблона по ссылке <code>#audio</code>. Пока панель скрыта, значение <code>undefined</code>; когда <code>@if</code> создаёт <code>&lt;audio&gt;</code>, сигнал обновляется и шаблон/эффекты узнают об этом.</td></tr>
+        <tr><td><code>afterRenderEffect</code></td><td>Запускает воспроизведение после того, как Angular обновил DOM (новый <code>src</code> уже подставлен в <code>&lt;audio&gt;</code>). Обычный <code>effect</code> сработал бы раньше отрисовки, и элемент ещё содержал бы старый адрес.</td></tr>
+        <tr><td><code>play()</code> и повторный клик</td><td>Для новой песни меняет <code>playingSong</code>/<code>streamUrl</code>, и воспроизведение запускает <code>afterRenderEffect</code>. Для той же песни (клик по play, когда она на паузе) URL не меняется — вызываем <code>audio.play()</code> напрямую.</td></tr>
+        <tr><td><code>stop()</code></td><td>Кнопка «×» в панели: ставит <code>pause()</code> и сбрасывает <code>playingSong</code> и <code>streamUrl</code>, плеер исчезает. При удалении играющей песни вызывается автоматически.</td></tr>
+    </table>
+    <p>Разметка панели внизу <code>songs-page.component.html</code>. Атрибута <code>autoplay</code> нет — запуск делает код компонента:</p>
+    <pre><code>&lt;section class="page" [class.with-player]="playingSong()"&gt; ... &lt;/section&gt;
+
+@if (playingSong(); as song) {
+  &lt;div class="player-bar"&gt;
+    &lt;span class="player-title"&gt;{{ song.name }}&lt;/span&gt;
+    &lt;!-- autoplay не ставим: запуск делает play()/afterRenderEffect в компоненте --&gt;
+    &lt;audio #audio [src]="streamUrl()!" controls (error)="onAudioError()"&gt;&lt;/audio&gt;
+
+    &lt;div class="player-actions"&gt;
+      @if (playerError()) { &lt;span class="form-error"&gt;{{ playerError() }}&lt;/span&gt; }
+      &lt;button mat-icon-button matTooltip="Закрыть плеер" (click)="stop()"&gt;&lt;mat-icon&gt;close&lt;/mat-icon&gt;&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+}</code></pre>
+    <p>Класс <code>.player-bar</code> из <code>styles.scss</code>: <code>position: fixed; bottom: 0</code> — панель прижата к низу окна.
+        Запас снизу под плеер даёт класс <code>.page.with-player { padding-bottom: 120px; }</code>: он включается
+        привязкой <code>[class.with-player]="playingSong()"</code> только на странице песен и только пока плеер открыт,
+        а на остальных страницах лишнего отступа нет. Раскладка панели — grid из трёх колонок
+        <code>minmax(0, 1fr) auto minmax(0, 1fr)</code>: название слева, <code>&lt;audio&gt;</code> ровно по центру
+        (<code>width: min(640px, 50vw)</code>), ошибка и крестик справа; боковые колонки одинаковой ширины, поэтому
+        контролы не сдвигаются длинным названием. Плеер живёт внутри страницы песен, поэтому при переходе в другой
+        раздел воспроизведение останавливается.</p>
+
+    <p>Старый статический плеер на Plyr, который делал то же самое вручную, остался на
+        <a href="http://hello-docker.loc/app/legacy/" target="_blank" rel="noopener">/app/legacy/</a> — удобно сравнить.</p>
+
+    <div class="check">
+        <strong>Проверка:</strong> на <code>/app/songs</code> нажмите play у песни без файла — в панели плеера появится
+        сообщение об ошибке (сервер вернул 404). Загрузите настоящий <code>.mp3</code> кнопкой со стрелкой вверх
+        и нажмите play — песня заиграет. Поставьте паузу и выберите play у другой песни — новый трек тоже начнёт
+        играть сразу (проверка <code>afterRenderEffect</code>). В DevTools → Network видно запрос
+        <code>/api/songs/stream?id=...&amp;get_token=...</code> со статусом 206 (поток с Range).
+    </div>
+
+    <p class="pager">
+        <a href="11-forms-crud.html">← Шаг 11. Формы и CRUD</a>
+        <a href="13-build.html">Шаг 13. Сборка и проверка →</a>
+    </p>
+</body>
+</html>

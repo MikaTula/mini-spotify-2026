@@ -173,7 +173,7 @@ $lastNote = $redis instanceof Redis ? $redis->get('examples:last_note') : false;
 </head>
 <body>
     <h1>Примеры стека</h1>
-    <p><a href="/examples/readme.php">Readme</a></p>
+    <p><a href="/examples/readme.php">Readme</a> · <a href="/examples/angular/">Учебник: Angular-клиент</a></p>
     <p>PHP <?= h(PHP_VERSION) ?>. Каталог на хосте: <code>examples</code>, в контейнерах: <code>/var/www/examples</code>.</p>
     <p>
         <a href="http://hello-docker.loc:8081/" target="_blank" rel="noopener">phpMyAdmin</a>

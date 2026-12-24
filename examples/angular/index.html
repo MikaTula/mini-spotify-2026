@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Учебник: Angular-клиент mini-spotify</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <p class="crumbs"><a href="/examples/">К примерам</a></p>
+    <h1>Учебник: Angular-клиент mini-spotify</h1>
+    <p class="lead">
+        Как мы делали клиент на Angular в каталоге <code>api-client</code> и настраивали его раздачу
+        через nginx на <code>http://hello-docker.loc/app/</code>. Шаги идут по порядку: каждый следующий
+        опирается на предыдущий. Никакой теории — только что сделали, в какой файл и зачем.
+    </p>
+
+    <div class="why">
+        <strong>Как пользоваться.</strong> Открывайте шаги подряд и повторяйте команды/правки у себя.
+        Первый шаг — nginx, чтобы клиент сразу открывался в браузере на локальном домене и каждый
+        следующий шаг можно было проверить глазами.
+    </div>
+
+    <h2>Содержание</h2>
+    <table>
+        <tr><th>#</th><th>Шаг</th><th>Что получим</th></tr>
+        <tr>
+            <td>1</td>
+            <td><a href="01-nginx.html">Nginx раздаёт собранный Angular</a></td>
+            <td><code>/app/</code> смотрит в <code>api-client/dist</code>, <code>/app/legacy/</code> — старый плеер</td>
+        </tr>
+        <tr>
+            <td>2</td>
+            <td><a href="02-create-project.html">Создание Angular-проекта в api-client</a></td>
+            <td>Каталоги <code>src</code>, <code>angular.json</code>, <code>package.json</code>, <code>legacy/</code></td>
+        </tr>
+        <tr>
+            <td>3</td>
+            <td><a href="03-build-config.html">Настройка сборки</a></td>
+            <td><code>npm run build</code> кладёт сайт в <code>api-client/dist</code> с путями <code>/app/...</code></td>
+        </tr>
+        <tr>
+            <td>4</td>
+            <td><a href="04-material.html">Angular Material и стили</a></td>
+            <td>Тёмная тема, кнопки, таблицы, диалоги, поля форм</td>
+        </tr>
+        <tr>
+            <td>5</td>
+            <td><a href="05-routing.html">Маршруты и каркас приложения</a></td>
+            <td>Тулбар, <code>/app/albums</code>, <code>/app/songs</code>, <code>/app/singers</code>, <code>/**</code></td>
+        </tr>
+        <tr>
+            <td>6</td>
+            <td><a href="06-http.html">HttpClient и интерцепторы</a></td>
+            <td>Запросы к <code>/api</code> с <code>Authorization: Bearer</code>; ошибки 4xx/5xx — розовой плашкой внизу</td>
+        </tr>
+        <tr>
+            <td>7</td>
+            <td><a href="07-api-service.html">Модели и ApiService</a></td>
+            <td>Один сервис на все эндпоинты и единый формат ошибок</td>
+        </tr>
+        <tr>
+            <td>8</td>
+            <td><a href="08-auth.html">Авторизация: AuthStore, формы входа и регистрации</a></td>
+            <td>Вход, выход, сохранение сессии после F5</td>
+        </tr>
+        <tr>
+            <td>9</td>
+            <td><a href="09-guards.html">Guard'ы и права на кнопки</a></td>
+            <td>Без входа — на <code>/login</code>; правка только у владельца или admin</td>
+        </tr>
+        <tr>
+            <td>10</td>
+            <td><a href="10-lists.html">Страницы-списки</a></td>
+            <td>Таблицы альбомов, песен и исполнителей</td>
+        </tr>
+        <tr>
+            <td>11</td>
+            <td><a href="11-forms-crud.html">Формы в диалогах и CRUD</a></td>
+            <td>Создание, изменение, удаление записей</td>
+        </tr>
+        <tr>
+            <td>12</td>
+            <td><a href="12-player-upload.html">Загрузка файла и плеер</a></td>
+            <td>MP3 на песню и воспроизведение через <code>/api/songs/stream?get_token=...</code></td>
+        </tr>
+        <tr>
+            <td>13</td>
+            <td><a href="13-build.html">Сборка и проверка в браузере</a></td>
+            <td>Что запускать после правок и как убедиться, что всё работает</td>
+        </tr>
+    </table>
+
+    <h2>Коротко: команды</h2>
+    <pre><code>cd api-client
+npm ci          # поставить зависимости по package-lock.json
+npm run build   # собрать в api-client/dist
+
+# в браузере
+http://hello-docker.loc/app/          # Angular-клиент
+http://hello-docker.loc/app/legacy/   # старый статический плеер</code></pre>
+
+    <div class="why">
+        <strong>Демо-пользователь:</strong> <code>demo@hello-docker.loc</code> / <code>secret</code> (роль admin).
+        Письма регистрации перехватывает Mailpit: <a href="http://127.0.0.1:8025" target="_blank" rel="noopener">http://127.0.0.1:8025</a>.
+    </div>
+
+    <p class="pager">
+        <span></span>
+        <a href="01-nginx.html">Шаг 1. Nginx →</a>
+    </p>
+</body>
+</html>

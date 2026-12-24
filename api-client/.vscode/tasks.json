@@ -1,0 +1,15 @@
+{
+  // Сборка клиента в api-client/dist (npm run build). Других скриптов, кроме build/watch, нет.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "npm",
+      "script": "build",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$tsc"]
+    }
+  ]
+}

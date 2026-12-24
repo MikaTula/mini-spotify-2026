@@ -1,0 +1,117 @@
+/* Общий стиль учебника. Подключён во всех страницах examples/angular/. */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: system-ui, sans-serif;
+    margin: 2rem auto;
+    max-width: 54rem;
+    padding: 0 1rem;
+    line-height: 1.5;
+    color: #1f1f1f;
+}
+
+h1 {
+    margin: 0.5rem 0 0.25rem;
+}
+
+h2 {
+    margin-top: 2rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid #ddd;
+}
+
+h3 {
+    margin-top: 1.5rem;
+}
+
+p.lead {
+    font-size: 1.05rem;
+    color: #444;
+}
+
+code,
+pre {
+    background: #f2f2f2;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 0.9rem;
+}
+
+code {
+    padding: 0 0.25rem;
+    border-radius: 2px;
+}
+
+pre {
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
+    border-left: 3px solid #1db954;
+    border-radius: 2px;
+}
+
+pre code {
+    padding: 0;
+    background: none;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1rem 0;
+    font-size: 0.95rem;
+}
+
+td,
+th {
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+    padding: 0.4rem 0.5rem;
+    vertical-align: top;
+}
+
+a {
+    color: #0842a0;
+}
+
+.crumbs {
+    margin: 0 0 1rem;
+    font-size: 0.9rem;
+}
+
+/* Блок «зачем это». */
+.why {
+    margin: 1rem 0;
+    padding: 0.5rem 0.9rem;
+    background: #f4fbf2;
+    border-left: 3px solid #1db954;
+}
+
+/* Блок «как проверить». */
+.check {
+    margin: 1rem 0;
+    padding: 0.5rem 0.9rem;
+    background: #fff8e6;
+    border-left: 3px solid #e0a800;
+}
+
+/* Навигация «назад / содержание / далее». */
+.pager {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid #ddd;
+}
+
+/* Список файл/папок в шагах. */
+.filetree {
+    background: #f7f7f7;
+    padding: 0.75rem 1rem;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 0.9rem;
+    white-space: pre;
+    overflow-x: auto;
+    border-radius: 2px;
+}
